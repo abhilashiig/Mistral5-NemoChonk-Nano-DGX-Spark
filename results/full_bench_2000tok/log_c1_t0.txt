@@ -1,0 +1,49 @@
+  [spark-mtp3/off/c1] code1    coding     score=1.00  ttft  0.46s  decode  30.2 tok/s   299 tok  stop
+  [spark-mtp3/off/c1] code2    coding     score=1.00  ttft  0.46s  decode  31.5 tok/s   303 tok  stop
+  [spark-mtp3/off/c1] code3    coding     score=1.00  ttft  0.44s  decode  28.8 tok/s   238 tok  stop
+  [spark-mtp3/off/c1] code4    coding     score=1.00  ttft  0.48s  decode  34.5 tok/s   164 tok  stop
+  [spark-mtp3/off/c1] code5    coding     score=1.00  ttft  0.43s  decode  32.0 tok/s   263 tok  stop
+  [spark-mtp3/off/c1] reason1  reasoning  score=1.00  ttft  0.47s  decode  28.6 tok/s   146 tok  stop
+  [spark-mtp3/off/c1] reason2  reasoning  score=1.00  ttft  0.45s  decode  27.1 tok/s    94 tok  stop
+  [spark-mtp3/off/c1] reason3  reasoning  score=1.00  ttft  0.44s  decode  23.4 tok/s    56 tok  stop
+  [spark-mtp3/off/c1] reason4  reasoning  score=1.00  ttft  0.46s  decode  26.1 tok/s   124 tok  stop
+  [spark-mtp3/off/c1] reason5  reasoning  score=1.00  ttft  0.44s  decode  29.3 tok/s   144 tok  stop
+  [spark-mtp3/off/c1] json1    json       score=1.00  ttft  0.47s  decode  33.4 tok/s   110 tok  stop
+  [spark-mtp3/off/c1] json2    json       score=1.00  ttft  0.45s  decode  30.7 tok/s    85 tok  stop
+  [spark-mtp3/off/c1] json3    json       score=1.00  ttft  0.47s  decode  34.2 tok/s    60 tok  stop
+  [spark-mtp3/off/c1] json4    json       score=1.00  ttft  0.47s  decode  31.6 tok/s    53 tok  stop
+  [spark-mtp3/off/c1] json5    json       score=1.00  ttft  0.46s  decode  32.1 tok/s    77 tok  stop
+  [spark-mtp3/off/c1] html1    html       score=1.00  ttft  0.45s  decode  30.0 tok/s   230 tok  stop
+  [spark-mtp3/off/c1] html2    html       score=1.00  ttft  0.46s  decode  33.6 tok/s   178 tok  stop
+  [spark-mtp3/off/c1] html3    html       score=1.00  ttft  0.48s  decode  32.3 tok/s   147 tok  stop
+  [spark-mtp3/off/c1] html4    html       score=1.00  ttft  0.45s  decode  31.4 tok/s   277 tok  stop
+  [spark-mtp3/off/c1] html5    html       score=1.00  ttft  0.44s  decode  29.4 tok/s   462 tok  stop
+  [spark-mtp3/off/c1] prose1   prose      score=1.00  ttft  0.46s  decode  25.8 tok/s   764 tok  stop
+  [spark-mtp3/off/c1] prose2   prose      score=1.00  ttft  0.45s  decode  25.7 tok/s   528 tok  stop
+  [spark-mtp3/off/c1] prose3   prose      score=1.00  ttft  0.46s  decode  29.8 tok/s   414 tok  stop
+  [spark-mtp3/off/c1] prose4   prose      score=1.00  ttft  0.43s  decode  26.1 tok/s   959 tok  stop
+  [spark-mtp3/off/c1] prose5   prose      score=1.00  ttft  0.45s  decode  25.6 tok/s   801 tok  stop
+  [spark-mtp3/off/c1] story1   narrative  score=1.00  ttft  0.44s  decode  23.7 tok/s  1642 tok  stop
+  [spark-mtp3/off/c1] story2   narrative  score=1.00  ttft  0.46s  decode  25.5 tok/s  1111 tok  stop
+  [spark-mtp3/off/c1] story3   narrative  score=1.00  ttft  0.45s  decode  26.0 tok/s  1706 tok  stop
+  [spark-mtp3/off/c1] story4   narrative  score=1.00  ttft  0.46s  decode  24.5 tok/s   862 tok  stop
+  [spark-mtp3/off/c1] story5   narrative  score=1.00  ttft  0.46s  decode  25.1 tok/s  1163 tok  stop
+  [spark-mtp3/off/c1] sum1     summary    score=1.00  ttft  1.12s  decode  28.6 tok/s   576 tok  stop
+  [spark-mtp3/off/c1] sum2     summary    score=1.00  ttft  1.22s  decode  27.7 tok/s   540 tok  stop
+  [spark-mtp3/off/c1] sum3     summary    score=1.00  ttft  1.24s  decode  26.5 tok/s   222 tok  stop
+  [spark-mtp3/off/c1] sum4     summary    score=1.00  ttft  1.16s  decode  27.5 tok/s   872 tok  stop
+  [spark-mtp3/off/c1] sum5     summary    score=1.00  ttft  0.76s  decode  26.6 tok/s   485 tok  stop
+  [spark-mtp3/off/c1] fmt1     format     score=1.00  ttft  0.43s  decode  31.9 tok/s    56 tok  stop
+  [spark-mtp3/off/c1] fmt2     format     score=1.00  ttft  0.46s  decode  31.3 tok/s   158 tok  stop
+  [spark-mtp3/off/c1] fmt3     format     score=1.00  ttft  0.43s  decode  24.5 tok/s    65 tok  stop
+  [spark-mtp3/off/c1] fmt4     format     score=1.00  ttft  0.44s  decode  26.7 tok/s   191 tok  stop
+  [spark-mtp3/off/c1] fmt5     format     score=1.00  ttft  0.46s  decode  24.4 tok/s   191 tok  stop
+[spark-mtp3/off/c1] done: auto 1.0, ttft med 0.46s, decode med 28.6 tok/s -> results/categories_spark-mtp3_off_c1.json
+    coding     auto=1.0  ttft=0.46s  decode=31.5  tokens=263
+    reasoning  auto=1.0  ttft=0.45s  decode=27.1  tokens=124
+    json       auto=1.0  ttft=0.47s  decode=32.1  tokens=77
+    html       auto=1.0  ttft=0.45s  decode=31.4  tokens=230
+    prose      auto=1.0  ttft=0.45s  decode=25.8  tokens=764
+    narrative  auto=1.0  ttft=0.46s  decode=25.1  tokens=1163
+    summary    auto=1.0  ttft=1.16s  decode=27.5  tokens=540
+    format     auto=1.0  ttft=0.44s  decode=26.7  tokens=158

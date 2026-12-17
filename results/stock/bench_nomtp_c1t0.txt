@@ -1,0 +1,33 @@
+  [stock-nomtp/off/c1] code1    coding     score=1.00  ttft  0.40s  decode  17.4 tok/s   328 tok  stop
+  [stock-nomtp/off/c1] code2    coding     score=1.00  ttft  0.43s  decode  17.4 tok/s   337 tok  stop
+  [stock-nomtp/off/c1] code3    coding     score=1.00  ttft  0.38s  decode  17.4 tok/s   231 tok  stop
+  [stock-nomtp/off/c1] reason1  reasoning  score=1.00  ttft  0.41s  decode  17.4 tok/s   177 tok  stop
+  [stock-nomtp/off/c1] reason2  reasoning  score=1.00  ttft  0.41s  decode  17.7 tok/s    71 tok  stop
+  [stock-nomtp/off/c1] reason3  reasoning  score=1.00  ttft  0.38s  decode  17.6 tok/s    56 tok  stop
+  [stock-nomtp/off/c1] json1    json       score=1.00  ttft  0.40s  decode  17.4 tok/s   110 tok  stop
+  [stock-nomtp/off/c1] json2    json       score=1.00  ttft  0.38s  decode  17.5 tok/s    85 tok  stop
+  [stock-nomtp/off/c1] json3    json       score=1.00  ttft  0.38s  decode  17.7 tok/s    60 tok  stop
+  [stock-nomtp/off/c1] html1    html       score=1.00  ttft  0.41s  decode  17.5 tok/s   236 tok  stop
+  [stock-nomtp/off/c1] html2    html       score=1.00  ttft  0.41s  decode  17.4 tok/s   178 tok  stop
+  [stock-nomtp/off/c1] html3    html       score=1.00  ttft  0.42s  decode  17.6 tok/s   146 tok  stop
+  [stock-nomtp/off/c1] prose1   prose      score=0.00  ttft  0.37s  decode  17.5 tok/s   600 tok  length  fails: words 19 in 120-180
+  [stock-nomtp/off/c1] prose2   prose      score=1.00  ttft  0.38s  decode  17.5 tok/s   548 tok  stop
+  [stock-nomtp/off/c1] prose3   prose      score=1.00  ttft  0.39s  decode  17.5 tok/s   396 tok  stop
+  [stock-nomtp/off/c1] story1   narrative  score=0.00  ttft  0.38s  decode  17.5 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+  [stock-nomtp/off/c1] story2   narrative  score=0.00  ttft  0.37s  decode  17.5 tok/s   600 tok  length  fails: words 0 in 120-200; has fox; has Moral:
+  [stock-nomtp/off/c1] story3   narrative  score=0.00  ttft  0.38s  decode  17.5 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [stock-nomtp/off/c1] sum1     summary    score=1.00  ttft  1.02s  decode  17.5 tok/s   511 tok  stop
+  [stock-nomtp/off/c1] sum2     summary    score=1.00  ttft  1.13s  decode  17.4 tok/s   544 tok  stop
+  [stock-nomtp/off/c1] sum3     summary    score=1.00  ttft  1.17s  decode  17.5 tok/s   299 tok  stop
+  [stock-nomtp/off/c1] fmt1     format     score=1.00  ttft  0.37s  decode  17.8 tok/s    57 tok  stop
+  [stock-nomtp/off/c1] fmt2     format     score=1.00  ttft  0.39s  decode  17.6 tok/s   132 tok  stop
+  [stock-nomtp/off/c1] fmt3     format     score=1.00  ttft  0.37s  decode  17.8 tok/s    66 tok  stop
+[stock-nomtp/off/c1] done: auto 0.833, ttft med 0.39s, decode med 17.5 tok/s -> results/categories_stock-nomtp_off_c1_c1t0.json
+    coding     auto=1.0  ttft=0.4s  decode=17.4  tokens=328
+    reasoning  auto=1.0  ttft=0.41s  decode=17.6  tokens=71
+    json       auto=1.0  ttft=0.38s  decode=17.5  tokens=85
+    html       auto=1.0  ttft=0.41s  decode=17.5  tokens=178
+    prose      auto=0.667  ttft=0.38s  decode=17.5  tokens=548
+    narrative  auto=0.0  ttft=0.38s  decode=17.5  tokens=600
+    summary    auto=1.0  ttft=1.13s  decode=17.5  tokens=511
+    format     auto=1.0  ttft=0.37s  decode=17.8  tokens=66

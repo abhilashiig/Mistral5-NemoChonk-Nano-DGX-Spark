@@ -1,0 +1,10 @@
+== stock mtp 18:48
+[stock-mtp/off/c1] done: auto 0.833, ttft med 0.45s, decode med 29.3 tok/s -> results/categories_stock-mtp_off_c1_c1t0.json
+MTP accepted 3943 / drafted 8634 = 0.457, mean acceptance length 2.37
+[stock-mtp/off/c4] done: auto 0.833, ttft med 1.19s, decode med 25.4 tok/s, mixed agg med 51.2 tok/s -> results/categories_stock-mtp_off_c4_c4t0.json
+MTP accepted 4089 / drafted 8775 = 0.466, mean acceptance length 2.40
+[stock-mtp/off/c1] done: auto 0.865, ttft med 0.45s, decode med 27.6 tok/s -> results/categories_stock-mtp_off_c1_c1t03.json
+MTP accepted 3952 / drafted 8610 = 0.459, mean acceptance length 2.38
+GSM8K-50 acc 0.980 (49/50), effort low, wall 54s, wrong: [(12, '12', '13')]
+17/17 passed
+== done 19:02

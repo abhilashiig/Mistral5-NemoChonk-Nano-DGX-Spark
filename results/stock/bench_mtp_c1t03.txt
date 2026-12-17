@@ -1,0 +1,34 @@
+  [stock-mtp/off/c1] code1    coding     score=1.00  ttft  0.46s  decode  28.0 tok/s   233 tok  stop
+  [stock-mtp/off/c1] code2    coding     score=1.00  ttft  0.49s  decode  27.2 tok/s   233 tok  stop
+  [stock-mtp/off/c1] code3    coding     score=1.00  ttft  0.44s  decode  25.8 tok/s   215 tok  stop
+  [stock-mtp/off/c1] reason1  reasoning  score=1.00  ttft  0.46s  decode  30.9 tok/s   172 tok  stop
+  [stock-mtp/off/c1] reason2  reasoning  score=1.00  ttft  0.45s  decode  25.8 tok/s    50 tok  stop
+  [stock-mtp/off/c1] reason3  reasoning  score=1.00  ttft  0.44s  decode  23.3 tok/s    60 tok  stop
+  [stock-mtp/off/c1] json1    json       score=1.00  ttft  0.47s  decode  31.9 tok/s   108 tok  stop
+  [stock-mtp/off/c1] json2    json       score=1.00  ttft  0.45s  decode  31.4 tok/s    78 tok  stop
+  [stock-mtp/off/c1] json3    json       score=1.00  ttft  0.45s  decode  24.9 tok/s    64 tok  stop
+  [stock-mtp/off/c1] html1    html       score=1.00  ttft  0.45s  decode  29.0 tok/s   227 tok  stop
+  [stock-mtp/off/c1] html2    html       score=1.00  ttft  0.46s  decode  37.6 tok/s   250 tok  stop
+  [stock-mtp/off/c1] html3    html       score=1.00  ttft  0.45s  decode  29.5 tok/s   151 tok  stop
+  [stock-mtp/off/c1] prose1   prose      score=1.00  ttft  0.44s  decode  23.9 tok/s   461 tok  stop
+  [stock-mtp/off/c1] prose2   prose      score=0.75  ttft  0.44s  decode  27.3 tok/s   600 tok  length  fails: words 54 in 80-120
+  [stock-mtp/off/c1] prose3   prose      score=1.00  ttft  0.43s  decode  28.0 tok/s   495 tok  stop
+  [stock-mtp/off/c1] story1   narrative  score=0.00  ttft  0.44s  decode  22.7 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+  [stock-mtp/off/c1] story2   narrative  score=0.00  ttft  0.46s  decode  23.7 tok/s   600 tok  length  fails: words 0 in 120-200; has fox; has Moral:
+  [stock-mtp/off/c1] story3   narrative  score=0.00  ttft  0.44s  decode  21.6 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [stock-mtp/off/c1] sum1     summary    score=1.00  ttft  0.57s  decode  27.5 tok/s   482 tok  stop
+  [stock-mtp/off/c1] sum2     summary    score=1.00  ttft  0.71s  decode  27.6 tok/s   528 tok  stop
+  [stock-mtp/off/c1] sum3     summary    score=1.00  ttft  0.71s  decode  28.4 tok/s   298 tok  stop
+  [stock-mtp/off/c1] fmt1     format     score=1.00  ttft  0.43s  decode  30.7 tok/s    54 tok  stop
+  [stock-mtp/off/c1] fmt2     format     score=1.00  ttft  0.46s  decode  30.9 tok/s   128 tok  stop
+  [stock-mtp/off/c1] fmt3     format     score=1.00  ttft  0.44s  decode  23.3 tok/s    66 tok  stop
+[stock-mtp/off/c1] done: auto 0.865, ttft med 0.45s, decode med 27.6 tok/s -> results/categories_stock-mtp_off_c1_c1t03.json
+    coding     auto=1.0  ttft=0.46s  decode=27.2  tokens=233
+    reasoning  auto=1.0  ttft=0.45s  decode=25.8  tokens=60
+    json       auto=1.0  ttft=0.45s  decode=31.4  tokens=78
+    html       auto=1.0  ttft=0.45s  decode=29.5  tokens=227
+    prose      auto=0.917  ttft=0.44s  decode=27.3  tokens=495
+    narrative  auto=0.0  ttft=0.44s  decode=22.7  tokens=600
+    summary    auto=1.0  ttft=0.71s  decode=27.6  tokens=482
+    format     auto=1.0  ttft=0.44s  decode=30.7  tokens=66
+MTP accepted 3952 / drafted 8610 = 0.459, mean acceptance length 2.38

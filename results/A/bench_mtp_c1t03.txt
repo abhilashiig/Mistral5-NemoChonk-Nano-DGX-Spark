@@ -1,0 +1,34 @@
+  [A-mtp/off/c1] code1    coding     score=1.00  ttft  0.42s  decode  38.4 tok/s   212 tok  stop
+  [A-mtp/off/c1] code2    coding     score=1.00  ttft  0.46s  decode  36.5 tok/s   294 tok  stop
+  [A-mtp/off/c1] code3    coding     score=1.00  ttft  0.42s  decode  33.2 tok/s   153 tok  stop
+  [A-mtp/off/c1] reason1  reasoning  score=1.00  ttft  0.45s  decode  38.7 tok/s   164 tok  stop
+  [A-mtp/off/c1] reason2  reasoning  score=1.00  ttft  0.42s  decode  41.5 tok/s    68 tok  stop
+  [A-mtp/off/c1] reason3  reasoning  score=1.00  ttft  0.42s  decode  34.6 tok/s   206 tok  stop
+  [A-mtp/off/c1] json1    json       score=1.00  ttft  0.44s  decode  42.6 tok/s    94 tok  stop
+  [A-mtp/off/c1] json2    json       score=1.00  ttft  0.45s  decode  40.4 tok/s    58 tok  stop
+  [A-mtp/off/c1] json3    json       score=1.00  ttft  0.42s  decode  44.2 tok/s    60 tok  stop
+  [A-mtp/off/c1] html1    html       score=1.00  ttft  0.42s  decode  38.5 tok/s   231 tok  stop
+  [A-mtp/off/c1] html2    html       score=1.00  ttft  0.44s  decode  45.7 tok/s   194 tok  stop
+  [A-mtp/off/c1] html3    html       score=1.00  ttft  0.45s  decode  39.4 tok/s   153 tok  stop
+  [A-mtp/off/c1] prose1   prose      score=0.00  ttft  0.40s  decode  30.3 tok/s   600 tok  length  fails: words 4 in 120-180
+  [A-mtp/off/c1] prose2   prose      score=1.00  ttft  0.41s  decode  34.3 tok/s   544 tok  stop
+  [A-mtp/off/c1] prose3   prose      score=1.00  ttft  0.43s  decode  35.5 tok/s   381 tok  stop
+  [A-mtp/off/c1] story1   narrative  score=0.00  ttft  0.42s  decode  24.9 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+  [A-mtp/off/c1] story2   narrative  score=0.00  ttft  0.43s  decode  29.2 tok/s   600 tok  length  fails: words 0 in 120-200; has fox; has Moral:
+  [A-mtp/off/c1] story3   narrative  score=0.00  ttft  0.44s  decode  25.9 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [A-mtp/off/c1] sum1     summary    score=1.00  ttft  0.56s  decode  36.6 tok/s   569 tok  stop
+  [A-mtp/off/c1] sum2     summary    score=1.00  ttft  0.68s  decode  35.8 tok/s   570 tok  stop
+  [A-mtp/off/c1] sum3     summary    score=0.00  ttft  0.71s  decode  34.7 tok/s   264 tok  stop  fails: sentences=2
+  [A-mtp/off/c1] fmt1     format     score=1.00  ttft  0.42s  decode  44.1 tok/s    57 tok  stop
+  [A-mtp/off/c1] fmt2     format     score=1.00  ttft  0.43s  decode  42.8 tok/s   193 tok  stop
+  [A-mtp/off/c1] fmt3     format     score=1.00  ttft  0.44s  decode  26.6 tok/s    63 tok  stop
+[A-mtp/off/c1] done: auto 0.792, ttft med 0.43s, decode med 36.5 tok/s -> results/categories_A-mtp_off_c1_c1t03.json
+    coding     auto=1.0  ttft=0.42s  decode=36.5  tokens=212
+    reasoning  auto=1.0  ttft=0.42s  decode=38.7  tokens=164
+    json       auto=1.0  ttft=0.44s  decode=42.6  tokens=60
+    html       auto=1.0  ttft=0.44s  decode=39.4  tokens=194
+    prose      auto=0.667  ttft=0.41s  decode=34.3  tokens=544
+    narrative  auto=0.0  ttft=0.43s  decode=25.9  tokens=600
+    summary    auto=0.667  ttft=0.68s  decode=35.8  tokens=569
+    format     auto=1.0  ttft=0.43s  decode=42.8  tokens=63
+MTP accepted 3979 / drafted 9000 = 0.442, mean acceptance length 2.33

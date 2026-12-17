@@ -1,0 +1,6 @@
+== stock nomtp 19:08
+scored 50 sequences, 9872 positions
+{"positions": 9872, "top1_agree": 1.0, "mean_kl": 0.0, "p99_kl": 0.0, "max_kl": 0.0}
+[stock-nomtp/off/c1] done: auto 0.833, ttft med 0.39s, decode med 17.5 tok/s -> results/categories_stock-nomtp_off_c1_c1t0.json
+[stock-nomtp/off/c4] done: auto 0.875, ttft med 1.13s, decode med 16.9 tok/s, mixed agg med 38.4 tok/s -> results/categories_stock-nomtp_off_c4_c4t0.json
+== done 19:18

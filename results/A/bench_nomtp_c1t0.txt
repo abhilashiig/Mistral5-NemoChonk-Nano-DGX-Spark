@@ -1,0 +1,33 @@
+  [A-nomtp/off/c1] code1    coding     score=1.00  ttft  2.68s  decode  30.5 tok/s   299 tok  stop
+  [A-nomtp/off/c1] code2    coding     score=1.00  ttft  0.39s  decode  30.5 tok/s   325 tok  stop
+  [A-nomtp/off/c1] code3    coding     score=1.00  ttft  0.34s  decode  30.6 tok/s   229 tok  stop
+  [A-nomtp/off/c1] reason1  reasoning  score=1.00  ttft  0.35s  decode  30.6 tok/s   162 tok  stop
+  [A-nomtp/off/c1] reason2  reasoning  score=1.00  ttft  0.35s  decode  30.8 tok/s    71 tok  stop
+  [A-nomtp/off/c1] reason3  reasoning  score=1.00  ttft  0.35s  decode  30.9 tok/s    56 tok  stop
+  [A-nomtp/off/c1] json1    json       score=1.00  ttft  0.37s  decode  30.7 tok/s   110 tok  stop
+  [A-nomtp/off/c1] json2    json       score=1.00  ttft  0.36s  decode  30.8 tok/s    85 tok  stop
+  [A-nomtp/off/c1] json3    json       score=1.00  ttft  0.35s  decode  30.9 tok/s    60 tok  stop
+  [A-nomtp/off/c1] html1    html       score=1.00  ttft  0.35s  decode  30.6 tok/s   229 tok  stop
+  [A-nomtp/off/c1] html2    html       score=1.00  ttft  0.37s  decode  30.6 tok/s   251 tok  stop
+  [A-nomtp/off/c1] html3    html       score=1.00  ttft  0.36s  decode  30.7 tok/s   146 tok  stop
+  [A-nomtp/off/c1] prose1   prose      score=0.00  ttft  0.34s  decode  30.5 tok/s   600 tok  length  fails: words 17 in 120-180
+  [A-nomtp/off/c1] prose2   prose      score=1.00  ttft  0.34s  decode  30.5 tok/s   513 tok  stop
+  [A-nomtp/off/c1] prose3   prose      score=1.00  ttft  0.36s  decode  30.5 tok/s   394 tok  stop
+  [A-nomtp/off/c1] story1   narrative  score=0.00  ttft  0.34s  decode  30.5 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+  [A-nomtp/off/c1] story2   narrative  score=0.00  ttft  0.33s  decode  30.5 tok/s   600 tok  length  fails: words 0 in 120-200; has fox; has Moral:
+  [A-nomtp/off/c1] story3   narrative  score=0.00  ttft  0.35s  decode  30.5 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [A-nomtp/off/c1] sum1     summary    score=1.00  ttft  0.99s  decode  30.3 tok/s   510 tok  stop
+  [A-nomtp/off/c1] sum2     summary    score=1.00  ttft  1.07s  decode  30.2 tok/s   593 tok  stop
+  [A-nomtp/off/c1] sum3     summary    score=1.00  ttft  1.07s  decode  30.3 tok/s   279 tok  stop
+  [A-nomtp/off/c1] fmt1     format     score=1.00  ttft  0.36s  decode  30.9 tok/s    56 tok  stop
+  [A-nomtp/off/c1] fmt2     format     score=1.00  ttft  0.36s  decode  30.6 tok/s   153 tok  stop
+  [A-nomtp/off/c1] fmt3     format     score=1.00  ttft  0.34s  decode  31.0 tok/s    53 tok  stop
+[A-nomtp/off/c1] done: auto 0.833, ttft med 0.35s, decode med 30.6 tok/s -> results/categories_A-nomtp_off_c1_c1t0.json
+    coding     auto=1.0  ttft=0.39s  decode=30.5  tokens=299
+    reasoning  auto=1.0  ttft=0.35s  decode=30.8  tokens=71
+    json       auto=1.0  ttft=0.36s  decode=30.8  tokens=85
+    html       auto=1.0  ttft=0.36s  decode=30.6  tokens=229
+    prose      auto=0.667  ttft=0.34s  decode=30.5  tokens=513
+    narrative  auto=0.0  ttft=0.34s  decode=30.5  tokens=600
+    summary    auto=1.0  ttft=1.07s  decode=30.3  tokens=510
+    format     auto=1.0  ttft=0.36s  decode=30.9  tokens=56

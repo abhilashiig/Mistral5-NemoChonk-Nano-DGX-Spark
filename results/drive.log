@@ -1,0 +1,148 @@
+### B nomtp 19:18:08
+stopped
+variant B
+starting, log: $NEMO_HOME/logs/serve_20261217_191810.log
+ready on :$PORT
+(APIServer pid=3955) WARNING 12-17 19:18:16 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_MXFP8_LM_HEAD
+(APIServer pid=3955) WARNING 12-17 19:18:16 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_ONLINE_MXFP8
+(APIServer pid=3955) INFO 12-17 19:18:18 [fp8_scales.py:181] VLLM_ML5_ONLINE_MXFP8=1: quantizing unscaled DeltaNet and latent-MoE projections to MXFP8 at load time instead of serving them in BF16
+(EngineCore pid=4030) INFO 12-17 19:18:27 [model.py:1231] VLLM_ML5_MXFP8_LM_HEAD=1: lm_head logits via an MXFP8 GEMM
+(EngineCore pid=4030) INFO 12-17 19:19:28 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=4030) INFO 12-17 19:19:28 [utils.py:486]   linear    |   197 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{w_decay_beta,conv1d}, language_model.model.layer
+(EngineCore pid=4030) INFO 12-17 19:19:28 [utils.py:486]   linear    |   209 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[0-39 (32)].self_attn.wqkv_gate, language_model.mode
+(EngineCore pid=4030) INFO 12-17 19:19:28 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=4030) INFO 12-17 19:19:28 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=4030) INFO 12-17 19:19:28 [model_runner.py:472] Model loading took 57.1 GiB memory and 63.344687 seconds
+(EngineCore pid=4030) INFO 12-17 19:19:53 [kv_cache_utils.py:1200] GPU KV cache size: 5,270,730 tokens, Maximum concurrency for 1,048,576 tokens per request: 5.03x
+== B nomtp 19:20
+scored 50 sequences, 9872 positions
+{"positions": 9872, "top1_agree": 0.9653, "mean_kl": 0.01013, "p99_kl": 0.1184, "max_kl": 0.823}
+[B-nomtp/off/c1] done: auto 0.867, ttft med 0.34s, decode med 36.6 tok/s -> results/categories_B-nomtp_off_c1_c1t0.json
+[B-nomtp/off/c4] done: auto 0.867, ttft med 1.02s, decode med 26.6 tok/s, mixed agg med 61.4 tok/s -> results/categories_B-nomtp_off_c4_c4t0.json
+== done 19:25
+### A nomtp 19:25:29
+stopped
+variant A
+starting, log: $NEMO_HOME/logs/serve_20261217_192531.log
+ready on :$PORT
+(APIServer pid=4839) WARNING 12-17 19:25:38 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_ONLINE_MXFP8
+(APIServer pid=4839) INFO 12-17 19:25:41 [fp8_scales.py:181] VLLM_ML5_ONLINE_MXFP8=1: quantizing unscaled DeltaNet and latent-MoE projections to MXFP8 at load time instead of serving them in BF16
+(EngineCore pid=4914) INFO 12-17 19:26:51 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=4914) INFO 12-17 19:26:51 [utils.py:486]   linear    |   197 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{w_decay_beta,conv1d}, language_model.model.layer
+(EngineCore pid=4914) INFO 12-17 19:26:51 [utils.py:486]   linear    |   208 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[0-39 (32)].self_attn.wqkv_gate, language_model.mode
+(EngineCore pid=4914) INFO 12-17 19:26:51 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=4914) INFO 12-17 19:26:51 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=4914) INFO 12-17 19:26:51 [model_runner.py:472] Model loading took 56.3 GiB memory and 64.008529 seconds
+(EngineCore pid=4914) INFO 12-17 19:27:06 [kv_cache_utils.py:1200] GPU KV cache size: 5,752,546 tokens, Maximum concurrency for 1,048,576 tokens per request: 5.49x
+== A nomtp 19:27
+scored 50 sequences, 9872 positions
+{"positions": 9872, "top1_agree": 0.9676, "mean_kl": 0.00918, "p99_kl": 0.1158, "max_kl": 0.802}
+[A-nomtp/off/c1] done: auto 0.833, ttft med 0.35s, decode med 30.6 tok/s -> results/categories_A-nomtp_off_c1_c1t0.json
+[A-nomtp/off/c4] done: auto 0.875, ttft med 1.05s, decode med 24.5 tok/s, mixed agg med 56.3 tok/s -> results/categories_A-nomtp_off_c4_c4t0.json
+== done 19:33
+### S2 nomtp 19:33:27
+stopped
+variant S2
+starting, log: $NEMO_HOME/logs/serve_20261217_193329.log
+ready on :$PORT
+(EngineCore pid=5210) INFO 12-17 19:34:48 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=5210) INFO 12-17 19:34:48 [utils.py:486]   linear    |   317 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{wqkv_gate,w_decay_beta,o_proj,conv1d}, language_
+(EngineCore pid=5210) INFO 12-17 19:34:48 [utils.py:486]   linear    |    88 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[3-37 (28)].mlp.shared_experts.{w1,w2}, language_mod
+(EngineCore pid=5210) INFO 12-17 19:34:48 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=5210) INFO 12-17 19:34:48 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=5210) INFO 12-17 19:34:48 [model_runner.py:472] Model loading took 58.14 GiB memory and 62.586177 seconds
+(EngineCore pid=5210) INFO 12-17 19:35:05 [kv_cache_utils.py:1200] GPU KV cache size: 5,720,518 tokens, Maximum concurrency for 1,048,576 tokens per request: 5.46x
+== S2 nomtp 19:35
+scored 50 sequences, 9872 positions
+{"positions": 9872, "top1_agree": 0.9755, "mean_kl": 0.0047, "p99_kl": 0.0603, "max_kl": 0.269}
+[S2-nomtp/off/c1] done: auto 0.867, ttft med 0.39s, decode med 21.3 tok/s -> results/categories_S2-nomtp_off_c1_c1t0.json
+[S2-nomtp/off/c4] done: auto 0.833, ttft med 1.08s, decode med 20.2 tok/s, mixed agg med 44.8 tok/s -> results/categories_S2-nomtp_off_c4_c4t0.json
+== done 19:43
+### S2 mtp 19:43:34
+stopped
+variant S2
+starting, log: $NEMO_HOME/logs/serve_20261217_194338.log
+ready on :$PORT
+(EngineCore pid=5581) INFO 12-17 19:45:00 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=5581) INFO 12-17 19:45:00 [utils.py:486]   linear    |   317 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{wqkv_gate,w_decay_beta,o_proj,conv1d}, language_
+(EngineCore pid=5581) INFO 12-17 19:45:00 [utils.py:486]   linear    |    88 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[3-37 (28)].mlp.shared_experts.{w1,w2}, language_mod
+(EngineCore pid=5581) INFO 12-17 19:45:00 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=5581) INFO 12-17 19:45:00 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=5581) INFO 12-17 19:45:07 [utils.py:486] Backends selected for MistralLarge5MTP (/model):
+(EngineCore pid=5581) INFO 12-17 19:45:07 [utils.py:486]   linear    |     6 | B12xMxfp8LinearKernel                        | model.eagle_linear, model.layers.[40].self_attn.{qkv_proj,o_proj}, model.layers.[40].self_attn.indexer.wq_b, model.layers.[40].mlp.sha
+(EngineCore pid=5581) INFO 12-17 19:45:07 [utils.py:486]   linear    |     5 | unquantized [w=bfloat16]                     | model.layers.[40].self_attn.indexer.wk_weights_proj, model.layers.[40].mlp.{routed_expert_down_proj,routed_expert_up_proj}, model.embe
+(EngineCore pid=5581) INFO 12-17 19:45:07 [utils.py:486]   linear    |     1 | unquantized [w=float32]                      | model.layers.[40].mlp.gate
+(EngineCore pid=5581) INFO 12-17 19:45:07 [utils.py:486]   moe       |     1 | HummingIndexedExperts [w=float4e2m1, a=none] | model.layers.[40].mlp.experts.routed_experts
+(EngineCore pid=5581) INFO 12-17 19:45:07 [model_runner.py:472] Model loading took 59.88 GiB memory and 65.836566 seconds
+(EngineCore pid=5581) INFO 12-17 19:45:28 [kv_cache_utils.py:1200] GPU KV cache size: 4,202,528 tokens, Maximum concurrency for 1,048,576 tokens per request: 4.01x
+== S2 mtp 19:45
+[S2-mtp/off/c1] done: auto 0.867, ttft med 0.44s, decode med 32.7 tok/s -> results/categories_S2-mtp_off_c1_c1t0.json
+MTP accepted 3947 / drafted 8571 = 0.461, mean acceptance length 2.38
+[S2-mtp/off/c4] done: auto 0.875, ttft med 1.21s, decode med 27.9 tok/s, mixed agg med 54.2 tok/s -> results/categories_S2-mtp_off_c4_c4t0.json
+MTP accepted 3773 / drafted 8460 = 0.446, mean acceptance length 2.34
+[S2-mtp/off/c1] done: auto 0.908, ttft med 0.44s, decode med 32.8 tok/s -> results/categories_S2-mtp_off_c1_c1t03.json
+MTP accepted 4002 / drafted 8502 = 0.471, mean acceptance length 2.41
+GSM8K-50 acc 0.980 (49/50), effort low, wall 47s, wrong: [(12, '12', '13')]
+17/17 passed
+== done 19:58
+### A mtp 19:58:11
+stopped
+variant A
+starting, log: $NEMO_HOME/logs/serve_20261217_195813.log
+ready on :$PORT
+(APIServer pid=5943) WARNING 12-17 19:58:20 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_ONLINE_MXFP8
+(APIServer pid=5943) INFO 12-17 19:58:22 [fp8_scales.py:181] VLLM_ML5_ONLINE_MXFP8=1: quantizing unscaled DeltaNet and latent-MoE projections to MXFP8 at load time instead of serving them in BF16
+(EngineCore pid=6019) INFO 12-17 19:59:36 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=6019) INFO 12-17 19:59:36 [utils.py:486]   linear    |   197 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{w_decay_beta,conv1d}, language_model.model.layer
+(EngineCore pid=6019) INFO 12-17 19:59:36 [utils.py:486]   linear    |   208 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[0-39 (32)].self_attn.wqkv_gate, language_model.mode
+(EngineCore pid=6019) INFO 12-17 19:59:36 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=6019) INFO 12-17 19:59:36 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=6019) INFO 12-17 19:59:43 [utils.py:486] Backends selected for MistralLarge5MTP (/model):
+(EngineCore pid=6019) INFO 12-17 19:59:43 [utils.py:486]   linear    |     6 | B12xMxfp8LinearKernel                        | model.eagle_linear, model.layers.[40].self_attn.{qkv_proj,o_proj}, model.layers.[40].self_attn.indexer.wq_b, model.layers.[40].mlp.sha
+(EngineCore pid=6019) INFO 12-17 19:59:43 [utils.py:486]   linear    |     5 | unquantized [w=bfloat16]                     | model.layers.[40].self_attn.indexer.wk_weights_proj, model.layers.[40].mlp.{routed_expert_down_proj,routed_expert_up_proj}, model.embe
+(EngineCore pid=6019) INFO 12-17 19:59:43 [utils.py:486]   linear    |     1 | unquantized [w=float32]                      | model.layers.[40].mlp.gate
+(EngineCore pid=6019) INFO 12-17 19:59:43 [utils.py:486]   moe       |     1 | HummingIndexedExperts [w=float4e2m1, a=none] | model.layers.[40].mlp.experts.routed_experts
+(EngineCore pid=6019) INFO 12-17 19:59:43 [model_runner.py:472] Model loading took 58.05 GiB memory and 74.021678 seconds
+(EngineCore pid=6019) INFO 12-17 20:00:03 [kv_cache_utils.py:1200] GPU KV cache size: 4,526,010 tokens, Maximum concurrency for 1,048,576 tokens per request: 4.32x
+== A mtp 20:00
+[A-mtp/off/c1] done: auto 0.833, ttft med 0.42s, decode med 38.5 tok/s -> results/categories_A-mtp_off_c1_c1t0.json
+MTP accepted 3872 / drafted 8319 = 0.465, mean acceptance length 2.40
+[A-mtp/off/c4] done: auto 0.833, ttft med 1.18s, decode med 30.6 tok/s, mixed agg med 61.5 tok/s -> results/categories_A-mtp_off_c4_c4t0.json
+MTP accepted 4125 / drafted 9084 = 0.454, mean acceptance length 2.36
+[A-mtp/off/c1] done: auto 0.792, ttft med 0.43s, decode med 36.5 tok/s -> results/categories_A-mtp_off_c1_c1t03.json
+MTP accepted 3979 / drafted 9000 = 0.442, mean acceptance length 2.33
+GSM8K-50 acc 0.980 (49/50), effort low, wall 48s, wrong: [(12, '12', '13')]
+17/17 passed
+== done 20:11
+### B mtp 20:11:49
+stopped
+variant B
+starting, log: $NEMO_HOME/logs/serve_20261217_201152.log
+ready on :$PORT
+(APIServer pid=6295) WARNING 12-17 20:11:58 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_MXFP8_LM_HEAD
+(APIServer pid=6295) WARNING 12-17 20:11:58 [interface.py:1740] Unknown vLLM environment variable detected: VLLM_ML5_ONLINE_MXFP8
+(APIServer pid=6295) INFO 12-17 20:12:01 [fp8_scales.py:181] VLLM_ML5_ONLINE_MXFP8=1: quantizing unscaled DeltaNet and latent-MoE projections to MXFP8 at load time instead of serving them in BF16
+(EngineCore pid=6371) INFO 12-17 20:12:10 [model.py:1231] VLLM_ML5_MXFP8_LM_HEAD=1: lm_head logits via an MXFP8 GEMM
+(EngineCore pid=6371) INFO 12-17 20:13:15 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+(EngineCore pid=6371) INFO 12-17 20:13:15 [utils.py:486]   linear    |   197 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{w_decay_beta,conv1d}, language_model.model.layer
+(EngineCore pid=6371) INFO 12-17 20:13:15 [utils.py:486]   linear    |   209 | B12xMxfp8LinearKernel                        | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[0-39 (32)].self_attn.wqkv_gate, language_model.mode
+(EngineCore pid=6371) INFO 12-17 20:13:15 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+(EngineCore pid=6371) INFO 12-17 20:13:15 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+(EngineCore pid=6371) INFO 12-17 20:13:23 [utils.py:486] Backends selected for MistralLarge5MTP (/model):
+(EngineCore pid=6371) INFO 12-17 20:13:23 [utils.py:486]   linear    |     6 | B12xMxfp8LinearKernel                        | model.eagle_linear, model.layers.[40].self_attn.{qkv_proj,o_proj}, model.layers.[40].self_attn.indexer.wq_b, model.layers.[40].mlp.sha
+(EngineCore pid=6371) INFO 12-17 20:13:23 [utils.py:486]   linear    |     5 | unquantized [w=bfloat16]                     | model.layers.[40].self_attn.indexer.wk_weights_proj, model.layers.[40].mlp.{routed_expert_down_proj,routed_expert_up_proj}, model.embe
+(EngineCore pid=6371) INFO 12-17 20:13:23 [utils.py:486]   linear    |     1 | unquantized [w=float32]                      | model.layers.[40].mlp.gate
+(EngineCore pid=6371) INFO 12-17 20:13:23 [utils.py:486]   moe       |     1 | HummingIndexedExperts [w=float4e2m1, a=none] | model.layers.[40].mlp.experts.routed_experts
+(EngineCore pid=6371) INFO 12-17 20:13:23 [model_runner.py:472] Model loading took 58.84 GiB memory and 75.403396 seconds
+(EngineCore pid=6371) INFO 12-17 20:13:43 [kv_cache_utils.py:1200] GPU KV cache size: 4,161,407 tokens, Maximum concurrency for 1,048,576 tokens per request: 3.97x
+== B mtp 20:13
+[B-mtp/off/c1] done: auto 0.889, ttft med 0.38s, decode med 52.0 tok/s -> results/categories_B-mtp_off_c1_c1t0.json
+MTP accepted 4021 / drafted 8745 = 0.460, mean acceptance length 2.38
+[B-mtp/off/c4] done: auto 0.833, ttft med 1.11s, decode med 36.0 tok/s, mixed agg med 74.9 tok/s -> results/categories_B-mtp_off_c4_c4t0.json
+MTP accepted 3708 / drafted 8118 = 0.457, mean acceptance length 2.37
+[B-mtp/off/c1] done: auto 0.875, ttft med 0.38s, decode med 50.2 tok/s -> results/categories_B-mtp_off_c1_c1t03.json
+MTP accepted 4433 / drafted 9603 = 0.462, mean acceptance length 2.38
+GSM8K-50 acc 0.960 (48/50), effort low, wall 47s, wrong: [(12, '12', '13'), (16, '170', '230')]
+17/17 passed
+== done 20:23
+### ALL DONE 20:23:07

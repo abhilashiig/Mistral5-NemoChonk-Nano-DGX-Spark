@@ -1,0 +1,20 @@
+# DGX Spark stock server startup (scripts/start.sh defaults: MTP 3, 1,048,576 context, gmu 0.75), 2026-12-17
+INFO 12-17 18:27:56 [utils.py:486] Backends selected for MistralLarge5ForConditionalGeneration (/model):
+INFO 12-17 18:27:56 [utils.py:486]   attention |    32 | GDN_ATTN                                     | language_model.model.layers.[0-39 (32)].self_attn
+INFO 12-17 18:27:56 [utils.py:486]   attention |     8 | DEEPSEEK_V32_INDEXER                         | language_model.model.layers.[3-36 (8)].self_attn.indexer.k_cache
+INFO 12-17 18:27:56 [utils.py:486]   attention |     8 | MISTRAL_SPARSE_MQA [kv_cache=fp8_ds_mla]     | language_model.model.layers.[3-36 (8)].self_attn.attn
+INFO 12-17 18:27:56 [utils.py:486]   attention |    30 | TORCH_SDPA                                   | vision_encoder.transformer.layers.[0-29].attention.attn
+INFO 12-17 18:27:56 [utils.py:486]   linear    |   317 | unquantized [w=bfloat16]                     | language_model.model.embed_tokens, language_model.model.layers.[0-39 (32)].self_attn.{wqkv_gate,w_decay_beta,o_proj,conv1d}, language_model.model.layers.[3-37 (28)].mlp.{routed_expert_down_proj,routed_expert_up_proj}, language_model.model.layers.[3-36 (8)].self_attn.indexer.wk_weights_proj, language_model.lm_head, vision_encoder.transformer.layers.[0-29].attention.{qkv_proj,o_proj}, vision_encoder.transformer.layers.[0-29].feed_forward.{gate_up_proj,down_proj}, patch_merger.merging_layer, vision_language_adapter.{w_in,w_out}
+INFO 12-17 18:27:56 [utils.py:486]   linear    |    88 | FlashInferCutlassMxfp8LinearKernel           | language_model.model.layers.[0-1, 38-39].mlp.{w1,w2}, language_model.model.layers.[3-37 (28)].mlp.shared_experts.{w1,w2}, language_model.model.layers.[3-36 (8)].self_attn.{qkv_proj,o_proj}, language_model.model.layers.[3-36 (8)].self_attn.indexer.wq_b
+INFO 12-17 18:27:56 [utils.py:486]   linear    |    28 | unquantized [w=float32]                      | language_model.model.layers.[3-37 (28)].mlp.gate
+INFO 12-17 18:27:56 [utils.py:486]   moe       |    28 | HummingIndexedExperts [w=float4e2m1, a=none] | language_model.model.layers.[3-37 (28)].mlp.experts.routed_experts
+INFO 12-17 18:28:03 [utils.py:486] Backends selected for MistralLarge5MTP (/model):
+INFO 12-17 18:28:03 [utils.py:486]   attention |     1 | DEEPSEEK_V32_INDEXER                         | model.layers.[40].self_attn.indexer.k_cache
+INFO 12-17 18:28:03 [utils.py:486]   attention |     1 | MISTRAL_SPARSE_MQA [kv_cache=fp8_ds_mla]     | model.layers.[40].self_attn.attn
+INFO 12-17 18:28:03 [utils.py:486]   linear    |     6 | FlashInferCutlassMxfp8LinearKernel           | model.eagle_linear, model.layers.[40].self_attn.{qkv_proj,o_proj}, model.layers.[40].self_attn.indexer.wq_b, model.layers.[40].mlp.shared_experts.{w1,w2}
+INFO 12-17 18:28:03 [utils.py:486]   linear    |     5 | unquantized [w=bfloat16]                     | model.layers.[40].self_attn.indexer.wk_weights_proj, model.layers.[40].mlp.{routed_expert_down_proj,routed_expert_up_proj}, model.embed_tokens, lm_head
+INFO 12-17 18:28:03 [utils.py:486]   linear    |     1 | unquantized [w=float32]                      | model.layers.[40].mlp.gate
+INFO 12-17 18:28:03 [utils.py:486]   moe       |     1 | HummingIndexedExperts [w=float4e2m1, a=none] | model.layers.[40].mlp.experts.routed_experts
+INFO 12-17 18:28:03 [model_runner.py:472] Model loading took 59.84 GiB memory and 65.033558 seconds
+INFO 12-17 18:28:13 [speculator.py:489] Attention backend(s) MISTRAL_SPARSE_MQA cannot update draft decode metadata in place; falling back to rebuilding attention metadata eagerly.
+INFO 12-17 18:28:28 [kv_cache_utils.py:1200] GPU KV cache size: 4,257,355 tokens, Maximum concurrency for 1,048,576 tokens per request: 4.06x

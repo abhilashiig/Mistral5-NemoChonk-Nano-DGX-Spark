@@ -1,0 +1,19 @@
+[PASS] chat_math: 3.5s, 108 tok, content='25'
+[PASS] chat_code: 7.6s, 290 tok, content='def fib(n):\n    if n < 0:\n        raise ValueError("n must be non-negative")\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a'
+[PASS] chat_plain: 1.1s, 25 tok, content='Canberra'
+[PASS] tool_auto_weather: 2.9s [('get_weather', '{"city": "Paris", "unit": "celsius"}')]
+[PASS] tool_auto_calc: 1.7s [('calculate', '{"expression": "123456 * 789"}')]
+[PASS] tool_forced_function: 29.5s [('get_weather', '{"city": "Tokyo", "unit": "celsius"}')]
+[PASS] tool_required: 6.2s [('web_search', '{"query": "NVIDIA DGX Spark latest news 2025 reviews availability price", "max_results": 8}'), ('web_search', '{"query": "NVIDIA DGX Spark news recent announcements shipping benchmarks", "max_results": 8}')]
+[PASS] tool_parallel_two_cities: 4.4s [('get_weather', '{"city": "Paris", "unit": "celsius"}'), ('get_weather', '{"city": "Tokyo", "unit": "celsius"}')]
+[PASS] tool_auto_none_needed: 3.0s content='Bonjour !' calls=[]
+[PASS] tool_choice_none: 2.5s calls=[] content='I’ll check the current weather in Paris.'
+[PASS] tool_result_followup: 2.3s content='Right now in Paris, it’s **7°C (45°F)** with **light rain**. ☔'
+[PASS] tool_streaming: 2.0s name=get_weather args='{"city": "Berlin", "unit": "fahrenheit"}'
+[PASS] reasoning_none: HTTP 400: {"error":{"message":"reasoning_effort should be one of ['low', 'high', 'max'].","type":"BadRequestError","param":null,"code":400}}
+[PASS] reasoning_low: 3.1s reasoning_tokens=70 reasoning_chars=232 content='The ball costs **5 cents**.'
+[PASS] reasoning_high: 4.6s reasoning_tokens=104 reasoning_chars=370 content='**5 cents.**  \nThe ball costs 5¢ and the bat costs $1.05, totaling $1.10.'
+[PASS] reasoning_max: 6.1s reasoning_tokens=167 reasoning_chars=572 content='**5 cents**. The bat costs 105 cents, so together they cost 110 cents and differ'
+[PASS] vision: 5.2s content='The image has a white background with two shapes:\n\n- A large **red circle** on the left.\n- A **blue square** on the right.\n\nAbove the blue square, bold black text reads **“NEMO 42”**.'
+
+17/17 passed
