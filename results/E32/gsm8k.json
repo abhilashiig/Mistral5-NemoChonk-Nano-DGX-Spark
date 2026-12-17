@@ -1,0 +1,408 @@
+{
+ "acc": 0.96,
+ "n": 50,
+ "effort": "low",
+ "wall_s": 36.7,
+ "items": [
+  {
+   "ok": true,
+   "got": "18",
+   "want": "18",
+   "tokens": 58,
+   "s": 3.5,
+   "content": "ANSWER: 18"
+  },
+  {
+   "ok": true,
+   "got": "3",
+   "want": "3",
+   "tokens": 45,
+   "s": 3.2,
+   "content": "ANSWER: 3"
+  },
+  {
+   "ok": true,
+   "got": "70000",
+   "want": "70000",
+   "tokens": 301,
+   "s": 12.4,
+   "content": "The house\u2019s value increased by \\(150\\% \\times \\$80{,}000 = \\$120{,}000\\), making it worth \\(\\$200{,}000\\).\n\nJosh spent \\(\\$80{,}000 + \\$50{,}000 = \\$130{,}000\\), so his profit was \\(\\$200{,}000 - \\$130{,}000 = \\$70{,}000\\).\n\nANSWER: 70000"
+  },
+  {
+   "ok": true,
+   "got": "540",
+   "want": "540",
+   "tokens": 51,
+   "s": 3.8,
+   "content": "ANSWER: 540"
+  },
+  {
+   "ok": true,
+   "got": "20",
+   "want": "20",
+   "tokens": 133,
+   "s": 6.5,
+   "content": "Wendi needs \\(20 \\times 3 = 60\\) cups of feed daily. She has already given \\(15 + 25 = 40\\) cups, so she needs \\(60 - 40 = 20\\) cups for the final meal.\n\nANSWER: 20"
+  },
+  {
+   "ok": true,
+   "got": "64",
+   "want": "64",
+   "tokens": 128,
+   "s": 7.7,
+   "content": "Every pair of glasses costs $5 + ($5 \u00d7 0.60) = $8.  \nKylar buys 16 glasses, which is 8 pairs, so he pays 8 \u00d7 $8 = $64.\n\nANSWER: 64"
+  },
+  {
+   "ok": true,
+   "got": "260",
+   "want": "260",
+   "tokens": 105,
+   "s": 5.9,
+   "content": "Seattle has 20 sheep, Charleston has \\(4 \\times 20 = 80\\), and Toulouse has \\(2 \\times 80 = 160\\).\n\nTogether: \\(20 + 80 + 160 = 260\\).\n\nANSWER: 260"
+  },
+  {
+   "ok": true,
+   "got": "160",
+   "want": "160",
+   "tokens": 207,
+   "s": 10.6,
+   "content": "Carla downloads 40% of the file in \\(0.4 \\times 200 \\div 2 = 40\\) minutes. After the 20-minute update, she restarts and needs \\(200 \\div 2 = 100\\) minutes to download it again.\n\nTotal time: \\(40 + 20 + 100 = 160\\) minutes.\n\nANSWER: 160"
+  },
+  {
+   "ok": true,
+   "got": "45",
+   "want": "45",
+   "tokens": 201,
+   "s": 9.0,
+   "content": "John initially drives \\(3 \\times 60 = 180\\) miles from home.\n\nOn the way back, he travels:\n- \\(0.5 \\times 30 = 15\\) miles\n- \\(1.5 \\times 80 = 120\\) miles\n\nHe covers \\(135\\) miles total, leaving him \\(180 - 135 = 45\\) miles from home.\n\nANSWER: 45"
+  },
+  {
+   "ok": true,
+   "got": "460",
+   "want": "460",
+   "tokens": 116,
+   "s": 4.5,
+   "content": "Regular pay: 40 \u00d7 $10 = $400  \nOvertime pay: 5 \u00d7 ($10 \u00d7 1.2) = $60  \nTotal earnings: $400 + $60 = $460\n\nANSWER: 460"
+  },
+  {
+   "ok": true,
+   "got": "366",
+   "want": "366",
+   "tokens": 140,
+   "s": 5.7,
+   "content": "- First month: 60 downloads  \n- Second month: \\(3 \\times 60 = 180\\) downloads  \n- Third month: \\(180 \\times 0.70 = 126\\) downloads  \n\nTotal: \\(60 + 180 + 126 = 366\\)\n\nANSWER: 366"
+  },
+  {
+   "ok": true,
+   "got": "694",
+   "want": "694",
+   "tokens": 140,
+   "s": 5.9,
+   "content": "- Donuts: 3 \u00d7 $68 = $204  \n- Mini cupcakes: 2 \u00d7 $80 = $160  \n- Mini cheesecakes: 6 \u00d7 $55 = $330  \n\nTotal: $204 + $160 + $330 = $694\n\nANSWER: 694"
+  },
+  {
+   "ok": false,
+   "got": "12",
+   "want": "13",
+   "tokens": 203,
+   "s": 8.4,
+   "content": "The tree earns \\(7 \\times \\$1.50 = \\$10.50\\) per year, and watering and feeding cost \\$3, leaving a net profit of \\$7.50 per year.\n\n\\[\n\\$90 \\div \\$7.50 = 12 \\text{ years}\n\\]\n\nANSWER: 12"
+  },
+  {
+   "ok": true,
+   "got": "18",
+   "want": "18",
+   "tokens": 129,
+   "s": 5.7,
+   "content": "ANSWER: 18"
+  },
+  {
+   "ok": true,
+   "got": "60",
+   "want": "60",
+   "tokens": 148,
+   "s": 6.8,
+   "content": "Contemporary: \\(20\\% \\times 20 = 4\\) students, leaving 16.  \nJazz: \\(25\\% \\times 16 = 4\\) students, leaving 12 in hip-hop.  \nThus, hip-hop enrollment is \\(\\frac{12}{20} \\times 100 = 60\\%\\).\n\nANSWER: 60%"
+  },
+  {
+   "ok": true,
+   "got": "125",
+   "want": "125",
+   "tokens": 168,
+   "s": 7.8,
+   "content": "Jewelry profit: $5,000 \u00d7 2.5% = $125  \nElectronics profit: $8,000 \u00d7 1.2% = $96  \n\nThe maximum profit comes from purchasing the jewelry.\n\nANSWER: 125"
+  },
+  {
+   "ok": true,
+   "got": "230",
+   "want": "230",
+   "tokens": 209,
+   "s": 9.3,
+   "content": "Each train travels 80 miles west and 150 miles north, for a total distance of \\(80 + 150 = 230\\) miles.\n\nANSWER: 230"
+  },
+  {
+   "ok": true,
+   "got": "57500",
+   "want": "57500",
+   "tokens": 138,
+   "s": 5.8,
+   "content": "Jill earns:\n- Teaching: $20 \u00d7 35 \u00d7 50 = $35,000\n- Coaching: $30 \u00d7 15 \u00d7 50 = $22,500\n\nTotal annual salary: $35,000 + $22,500 = $57,500\n\nANSWER: 57500"
+  },
+  {
+   "ok": true,
+   "got": "7",
+   "want": "7",
+   "tokens": 66,
+   "s": 3.4,
+   "content": "ANSWER: 7"
+  },
+  {
+   "ok": true,
+   "got": "6",
+   "want": "6",
+   "tokens": 173,
+   "s": 7.7,
+   "content": "To average 4 mph over 12 miles, Marissa must finish in \\(12 \\div 4 = 3\\) hours. She has already used 2 hours, leaving 1 hour to walk the remaining \\(12 - 4 - 2 = 6\\) miles. Thus, she must walk at 6 mph.\n\nANSWER: 6"
+  },
+  {
+   "ok": true,
+   "got": "15",
+   "want": "15",
+   "tokens": 256,
+   "s": 11.4,
+   "content": "c{2}{3}\\) liter of water, leaving \\(10-\\frac{2}{3}=\\frac{20}{3}\\) liters of orange drink? No\u2014after spilling, 9 liters remain, containing \\(9 \\times \\frac{2}{3}=6\\) liters of water.\n\nThe pineapple drink contains \\(15 \\times \\frac{3}{5}=9\\) liters of water.\n\nTotal water: \\(6+9=15\\) liters.\n\nANSWER: 15"
+  },
+  {
+   "ok": true,
+   "got": "14",
+   "want": "14",
+   "tokens": 71,
+   "s": 3.5,
+   "content": "ANSWER: 14"
+  },
+  {
+   "ok": true,
+   "got": "7",
+   "want": "7",
+   "tokens": 48,
+   "s": 2.3,
+   "content": "ANSWER: 7"
+  },
+  {
+   "ok": true,
+   "got": "8",
+   "want": "8",
+   "tokens": 46,
+   "s": 2.4,
+   "content": "ANSWER: 8"
+  },
+  {
+   "ok": true,
+   "got": "26",
+   "want": "26",
+   "tokens": 147,
+   "s": 6.0,
+   "content": "The discounted price is 75% of the original price, so the original price was \\(19.50 \\div 0.75 = 26\\).\n\nANSWER: 26"
+  },
+  {
+   "ok": true,
+   "got": "2",
+   "want": "2",
+   "tokens": 156,
+   "s": 6.3,
+   "content": "Chicken meal: $12  \nMilk: 5 \u00d7 $3 = $15  \nApples: 4 \u00d7 $1.50 = $6  \n\nTotal before pizza: $12 + $15 + $6 = $33  \nRemaining for pizza: $50 \u2212 $33 = $17  \nBoxes of pizza: $17 \u00f7 $8.50 = 2  \n\nANSWER: 2"
+  },
+  {
+   "ok": true,
+   "got": "243",
+   "want": "243",
+   "tokens": 106,
+   "s": 4.6,
+   "content": "Each set costs $16.50 + $22.50 + $42.00 = $81.00.  \nFor 3 sets: 3 \u00d7 $81.00 = $243.00.\n\nANSWER: 243"
+  },
+  {
+   "ok": true,
+   "got": "16",
+   "want": "16",
+   "tokens": 140,
+   "s": 6.3,
+   "content": "Cynthia needs 60 servings, which requires \\(60 \\div 15 = 4\\) cartons. At $4.00 per carton, she spends \\(4 \\times 4 = 16\\) dollars.\n\nANSWER: 16"
+  },
+  {
+   "ok": true,
+   "got": "25",
+   "want": "25",
+   "tokens": 120,
+   "s": 5.5,
+   "content": "The second stop was at \\(60 - 15 = 45\\) miles. He traveled \\(45 - 20 = 25\\) miles between stops.\n\nANSWER: 25"
+  },
+  {
+   "ok": true,
+   "got": "104",
+   "want": "104",
+   "tokens": 111,
+   "s": 5.1,
+   "content": "The two pairs of high heels cost $33 + $66 = $99. Since this is $5 less than the boots, the boots cost $99 + $5 = $104.\n\nANSWER: 104"
+  },
+  {
+   "ok": false,
+   "got": "87",
+   "want": "109",
+   "tokens": 64,
+   "s": 3.0,
+   "content": "ANSWER: 87"
+  },
+  {
+   "ok": true,
+   "got": "80",
+   "want": "80",
+   "tokens": 78,
+   "s": 3.5,
+   "content": "ANSWER: 80"
+  },
+  {
+   "ok": true,
+   "got": "35",
+   "want": "35",
+   "tokens": 56,
+   "s": 2.8,
+   "content": "ANSWER: 35"
+  },
+  {
+   "ok": true,
+   "got": "70",
+   "want": "70",
+   "tokens": 64,
+   "s": 3.3,
+   "content": "ANSWER: 70"
+  },
+  {
+   "ok": true,
+   "got": "23",
+   "want": "23",
+   "tokens": 44,
+   "s": 2.3,
+   "content": "ANSWER: 23"
+  },
+  {
+   "ok": true,
+   "got": "9",
+   "want": "9",
+   "tokens": 62,
+   "s": 2.6,
+   "content": "ANSWER: 9"
+  },
+  {
+   "ok": true,
+   "got": "75",
+   "want": "75",
+   "tokens": 125,
+   "s": 5.9,
+   "content": "Terry eats \\(2 \\times 30 = 60\\) yogurts in 30 days.  \nThat is \\(60 \\div 4 = 15\\) sale sets, costing \\(15 \\times \\$5 = \\$75\\).\n\nANSWER: 75"
+  },
+  {
+   "ok": true,
+   "got": "2",
+   "want": "2",
+   "tokens": 251,
+   "s": 10.2,
+   "content": "ANSWER: 2"
+  },
+  {
+   "ok": true,
+   "got": "10",
+   "want": "10",
+   "tokens": 148,
+   "s": 5.5,
+   "content": "He runs \\(3 + 1.5 + 1.5 = 6\\) hours per week. His speed is \\(60 \\div 6 = 10\\) miles per hour.\n\nANSWER: 10"
+  },
+  {
+   "ok": true,
+   "got": "18",
+   "want": "18",
+   "tokens": 198,
+   "s": 7.6,
+   "content": "Dana\u2019s running speed is \\(2 \\times 3 = 6\\) mph, and her walking speed is \\(6 \\div 4 = 1.5\\) mph.\n\nShe runs for \\(6 \\times \\frac13 = 2\\) hours and walks for \\(6 \\times \\frac23 = 4\\) hours.\n\nTotal distance: \\(2(6) + 4(1.5) = 12 + 6 = 18\\) miles.\n\nANSWER: 18"
+  },
+  {
+   "ok": true,
+   "got": "8",
+   "want": "8",
+   "tokens": 60,
+   "s": 3.3,
+   "content": "ANSWER: 8"
+  },
+  {
+   "ok": true,
+   "got": "200",
+   "want": "200",
+   "tokens": 135,
+   "s": 6.9,
+   "content": "With the gemstone, Polly can throw the javelin \\(3 \\times 400 = 1200\\) feet. She can stand \\(1200 - 1000 = 200\\) feet beyond the dragon\u2019s flames.\n\nANSWER: 200"
+  },
+  {
+   "ok": true,
+   "got": "26",
+   "want": "26",
+   "tokens": 42,
+   "s": 2.0,
+   "content": "ANSWER: 26"
+  },
+  {
+   "ok": true,
+   "got": "48",
+   "want": "48",
+   "tokens": 175,
+   "s": 7.7,
+   "content": "You have 200 calories remaining. Each serving is 300 \u00f7 5 = 60 grams, so you can eat 60 \u00d7 (200 \u00f7 250) = 48 grams.\n\nANSWER: 48"
+  },
+  {
+   "ok": true,
+   "got": "20",
+   "want": "20",
+   "tokens": 155,
+   "s": 6.9,
+   "content": "20 candles require 2 pounds of beeswax, costing $20 in supplies. Revenue is 20 \u00d7 $2 = $40, so net profit is $40 \u2212 $20 = $20.\n\nANSWER: 20"
+  },
+  {
+   "ok": true,
+   "got": "104",
+   "want": "104",
+   "tokens": 215,
+   "s": 7.6,
+   "content": "- Monday: 5 articles  \n- Tuesday: \\(5 + \\frac{2}{5}(5) = 7\\) articles  \n- Wednesday: \\(2 \\times 7 = 14\\) articles  \n\nTotal: \\(5 + 7 + 14 = 26\\) articles, taking \\(26 \\times 4 = 104\\) hours.\n\nANSWER: 104"
+  },
+  {
+   "ok": true,
+   "got": "163",
+   "want": "163",
+   "tokens": 126,
+   "s": 6.0,
+   "content": "Candice used 220 notes and had 23 left, so she had 243 notes in total. She started with 80, meaning the package contained \\(243 - 80 = 163\\) notes.\n\nANSWER: 163"
+  },
+  {
+   "ok": true,
+   "got": "800",
+   "want": "800",
+   "tokens": 185,
+   "s": 6.0,
+   "content": "John bought \\(200 \\div 40 = 5\\) blue ties, so he bought \\(2 \\times 5 = 10\\) red ties.\n\nEach red tie cost \\(40 \\times 1.5 = \\$60\\), so he spent \\(10 \\times 60 = \\$600\\) on red ties.\n\nTotal spending: \\(200 + 600 = \\$800\\).\n\nANSWER: 800"
+  },
+  {
+   "ok": true,
+   "got": "8",
+   "want": "8",
+   "tokens": 43,
+   "s": 2.3,
+   "content": "ANSWER: 8"
+  },
+  {
+   "ok": true,
+   "got": "30",
+   "want": "30",
+   "tokens": 110,
+   "s": 3.3,
+   "content": "The building has \\(15 \\times 8 = 120\\) units. Since \\(3/4\\) are occupied, \\(1/4\\) are unoccupied:\n\n\\[\n120 \\times \\frac{1}{4} = 30\n\\]\n\nANSWER: 30"
+  }
+ ]
+}

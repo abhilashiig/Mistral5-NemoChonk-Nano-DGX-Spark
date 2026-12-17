@@ -1,0 +1,33 @@
+  [E-mtp3/off/c1] code1    coding     score=1.00  ttft  0.38s  decode  68.7 tok/s   301 tok  stop
+  [E-mtp3/off/c1] code2    coding     score=1.00  ttft  0.37s  decode  67.9 tok/s   371 tok  stop
+  [E-mtp3/off/c1] code3    coding     score=1.00  ttft  0.36s  decode  67.8 tok/s   220 tok  stop
+  [E-mtp3/off/c1] reason1  reasoning  score=1.00  ttft  0.37s  decode  70.2 tok/s   141 tok  stop
+  [E-mtp3/off/c1] reason2  reasoning  score=1.00  ttft  0.36s  decode  69.3 tok/s    74 tok  stop
+  [E-mtp3/off/c1] reason3  reasoning  score=1.00  ttft  0.36s  decode  55.5 tok/s    64 tok  stop
+  [E-mtp3/off/c1] json1    json       score=1.00  ttft  0.37s  decode  77.9 tok/s   108 tok  stop
+  [E-mtp3/off/c1] json2    json       score=1.00  ttft  0.36s  decode  73.1 tok/s    79 tok  stop
+  [E-mtp3/off/c1] json3    json       score=1.00  ttft  0.36s  decode  64.3 tok/s    61 tok  stop
+  [E-mtp3/off/c1] html1    html       score=1.00  ttft  0.36s  decode  67.8 tok/s   229 tok  stop
+  [E-mtp3/off/c1] html2    html       score=1.00  ttft  0.37s  decode  81.5 tok/s   251 tok  stop
+  [E-mtp3/off/c1] html3    html       score=1.00  ttft  0.37s  decode  68.9 tok/s   144 tok  stop
+  [E-mtp3/off/c1] prose1   prose      score=0.00  ttft  0.34s  decode  56.0 tok/s   600 tok  length  fails: words 0 in 120-180
+  [E-mtp3/off/c1] prose2   prose      score=1.00  ttft  0.36s  decode  63.8 tok/s   515 tok  stop
+  [E-mtp3/off/c1] prose3   prose      score=1.00  ttft  0.33s  decode  66.8 tok/s   279 tok  stop
+  [E-mtp3/off/c1] story1   narrative  score=0.80  ttft  0.36s  decode  45.9 tok/s   600 tok  length  fails: words 50 in 150-250
+  [E-mtp3/off/c1] story2   narrative  score=0.00  ttft  0.33s  decode  51.8 tok/s   600 tok  length  fails: words 0 in 120-200; has fox; has Moral:
+  [E-mtp3/off/c1] story3   narrative  score=0.00  ttft  0.36s  decode  49.6 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [E-mtp3/off/c1] sum1     summary    score=1.00  ttft  0.33s  decode  73.3 tok/s   148 tok  stop
+  [E-mtp3/off/c1] sum2     summary    score=1.00  ttft  0.33s  decode  77.4 tok/s   149 tok  stop
+  [E-mtp3/off/c1] sum3     summary    score=1.00  ttft  0.34s  decode  68.2 tok/s   124 tok  stop
+  [E-mtp3/off/c1] fmt1     format     score=1.00  ttft  0.33s  decode  80.4 tok/s    55 tok  stop
+  [E-mtp3/off/c1] fmt2     format     score=1.00  ttft  0.36s  decode  72.3 tok/s   148 tok  stop
+  [E-mtp3/off/c1] fmt3     format     score=1.00  ttft  0.34s  decode  59.9 tok/s    65 tok  stop
+[E-mtp3/off/c1] done: auto 0.867, ttft med 0.36s, decode med 68.1 tok/s -> results/categories_E-mtp3_off_c1_c1t0.json
+    coding     auto=1.0  ttft=0.37s  decode=67.9  tokens=301
+    reasoning  auto=1.0  ttft=0.36s  decode=69.3  tokens=74
+    json       auto=1.0  ttft=0.36s  decode=73.1  tokens=79
+    html       auto=1.0  ttft=0.37s  decode=68.9  tokens=229
+    prose      auto=0.667  ttft=0.34s  decode=63.8  tokens=515
+    narrative  auto=0.267  ttft=0.36s  decode=49.6  tokens=600
+    summary    auto=1.0  ttft=0.33s  decode=73.3  tokens=148
+    format     auto=1.0  ttft=0.34s  decode=72.3  tokens=65

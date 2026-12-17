@@ -1,0 +1,2 @@
+scored 50 sequences, 9872 positions
+{"positions": 9872, "top1_agree": 0.9453, "mean_kl": 0.02775, "p99_kl": 0.2951, "max_kl": 1.176}

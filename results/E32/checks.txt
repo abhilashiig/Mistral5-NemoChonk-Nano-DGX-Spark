@@ -1,0 +1,19 @@
+[PASS] chat_math: 1.9s, 104 tok, content='25'
+[PASS] chat_code: 2.8s, 203 tok, content='def fib(n):\n    if n < 0:\n        raise ValueError("n must be non-negative")\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a'
+[PASS] chat_plain: 0.6s, 25 tok, content='Canberra'
+[PASS] tool_auto_weather: 2.0s [('get_weather', '{"city": "Paris", "unit": "celsius"}')]
+[PASS] tool_auto_calc: 1.0s [('calculate', '{"expression": "123456 * 789"}')]
+[PASS] tool_forced_function: 19.9s [('get_weather', '{"city": "Tokyo", "unit": "celsius"}')]
+[PASS] tool_required: 4.8s [('web_search', '{"query": "NVIDIA DGX Spark latest news 2025", "max_results": 8}'), ('web_search', '{"query": "NVIDIA DGX Spark reviews benchmarks availability latest", "max_results": 8}'), ('web_search', '{"query": "site:nvidia.com DGX Spark news blog", "max_results": 5}')]
+[PASS] tool_parallel_two_cities: 2.7s [('get_weather', '{"city": "Paris", "unit": "celsius"}'), ('get_weather', '{"city": "Tokyo", "unit": "celsius"}')]
+[PASS] tool_auto_none_needed: 1.7s content='Bonjour ! 👋' calls=[]
+[PASS] tool_choice_none: 1.9s calls=[] content='I’ll check the current weather in Paris.'
+[PASS] tool_result_followup: 2.4s content='Right now in Paris, it’s **7°C (about 45°F)** with **light rain**. ☔'
+[PASS] tool_streaming: 1.3s name=get_weather args='{"city": "Berlin", "unit": "fahrenheit"}'
+[PASS] reasoning_none: HTTP 400: {"error":{"message":"reasoning_effort should be one of ['low', 'high', 'max'].","type":"BadRequestError","param":null,"code":400}}
+[PASS] reasoning_low: 1.2s reasoning_tokens=42 reasoning_chars=147 content='5 cents.'
+[PASS] reasoning_high: 2.0s reasoning_tokens=81 reasoning_chars=313 content='The ball costs **5 cents**.'
+[PASS] reasoning_max: 4.2s reasoning_tokens=198 reasoning_chars=715 content='The ball costs **5 cents** (the bat costs 105 cents).'
+[PASS] vision: 3.5s content='The image has a white background with:\n- A large **red circle** on the left.\n- A **blue square** on the right.\n- Bold black text at the upper right reading **“NEMO 42”**.'
+
+17/17 passed

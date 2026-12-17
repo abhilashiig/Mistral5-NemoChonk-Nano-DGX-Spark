@@ -1,0 +1,34 @@
+  [E32-mtp/off/c1] code1    coding     score=1.00  ttft  2.88s  decode  71.5 tok/s   370 tok  stop
+  [E32-mtp/off/c1] code2    coding     score=1.00  ttft  0.41s  decode  72.5 tok/s   379 tok  stop
+  [E32-mtp/off/c1] code3    coding     score=1.00  ttft  0.35s  decode  70.3 tok/s   231 tok  stop
+  [E32-mtp/off/c1] reason1  reasoning  score=1.00  ttft  0.38s  decode  72.6 tok/s   151 tok  stop
+  [E32-mtp/off/c1] reason2  reasoning  score=1.00  ttft  0.38s  decode  74.8 tok/s    67 tok  stop
+  [E32-mtp/off/c1] reason3  reasoning  score=1.00  ttft  0.36s  decode  52.6 tok/s    63 tok  stop
+  [E32-mtp/off/c1] json1    json       score=1.00  ttft  0.37s  decode  88.2 tok/s    99 tok  stop
+  [E32-mtp/off/c1] json2    json       score=1.00  ttft  0.36s  decode  72.9 tok/s   104 tok  stop
+  [E32-mtp/off/c1] json3    json       score=1.00  ttft  0.35s  decode  81.1 tok/s    73 tok  stop
+  [E32-mtp/off/c1] html1    html       score=1.00  ttft  0.35s  decode  73.0 tok/s   227 tok  stop
+  [E32-mtp/off/c1] html2    html       score=1.00  ttft  0.37s  decode  84.8 tok/s   180 tok  stop
+  [E32-mtp/off/c1] html3    html       score=1.00  ttft  0.36s  decode  74.0 tok/s   146 tok  stop
+  [E32-mtp/off/c1] prose1   prose      score=0.00  ttft  0.33s  decode  57.4 tok/s   600 tok  length  fails: words 0 in 120-180
+  [E32-mtp/off/c1] prose2   prose      score=1.00  ttft  0.35s  decode  61.7 tok/s   495 tok  stop
+  [E32-mtp/off/c1] prose3   prose      score=1.00  ttft  0.35s  decode  71.4 tok/s   395 tok  stop
+  [E32-mtp/off/c1] story1   narrative  score=0.00  ttft  0.37s  decode  47.3 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+  [E32-mtp/off/c1] story2   narrative  score=1.00  ttft  0.36s  decode  60.8 tok/s   590 tok  stop
+  [E32-mtp/off/c1] story3   narrative  score=0.00  ttft  0.35s  decode  51.3 tok/s   600 tok  length  fails: words 0 in 200-300; dialogue>=6
+  [E32-mtp/off/c1] sum1     summary    score=1.00  ttft  1.29s  decode  65.3 tok/s   468 tok  stop
+  [E32-mtp/off/c1] sum2     summary    score=1.00  ttft  1.21s  decode  67.4 tok/s   549 tok  stop
+  [E32-mtp/off/c1] sum3     summary    score=1.00  ttft  1.17s  decode  70.0 tok/s   317 tok  stop
+  [E32-mtp/off/c1] fmt1     format     score=1.00  ttft  0.33s  decode  87.3 tok/s    56 tok  stop
+  [E32-mtp/off/c1] fmt2     format     score=1.00  ttft  0.36s  decode  75.2 tok/s   157 tok  stop
+  [E32-mtp/off/c1] fmt3     format     score=1.00  ttft  0.36s  decode  54.7 tok/s    70 tok  stop
+[E32-mtp/off/c1] done: auto 0.875, ttft med 0.36s, decode med 71.5 tok/s -> results/categories_E32-mtp_off_c1_c1t0.json
+    coding     auto=1.0  ttft=0.41s  decode=71.5  tokens=370
+    reasoning  auto=1.0  ttft=0.38s  decode=72.6  tokens=67
+    json       auto=1.0  ttft=0.36s  decode=81.1  tokens=99
+    html       auto=1.0  ttft=0.36s  decode=74.0  tokens=180
+    prose      auto=0.667  ttft=0.35s  decode=61.7  tokens=495
+    narrative  auto=0.333  ttft=0.36s  decode=51.3  tokens=600
+    summary    auto=1.0  ttft=1.21s  decode=67.4  tokens=468
+    format     auto=1.0  ttft=0.36s  decode=75.2  tokens=70
+MTP accepted 3831 / drafted 8679 = 0.441, mean acceptance length 2.32

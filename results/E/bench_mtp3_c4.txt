@@ -1,0 +1,39 @@
+  [E-mtp3/off/c4] reason3  reasoning  score=1.00  ttft  1.21s  decode  32.5 tok/s    64 tok  stop
+  [E-mtp3/off/c4] html2    html       score=1.00  ttft  1.14s  decode  48.9 tok/s   251 tok  stop
+  [E-mtp3/off/c4] code1    coding     score=1.00  ttft  0.84s  decode  43.6 tok/s   326 tok  stop
+  [E-mtp3/off/c4] story1   narrative  score=0.00  ttft  1.09s  decode  38.4 tok/s   600 tok  length  fails: words 0 in 150-250; has lantern; has ledger; has thunder; dialogue>=2
+    batch 1: agg 74.3 tok/s, wall 16.7s
+  [E-mtp3/off/c4] json1    json       score=1.00  ttft  1.00s  decode  43.6 tok/s   108 tok  stop
+  [E-mtp3/off/c4] sum3     summary    score=1.00  ttft  0.77s  decode  39.3 tok/s   119 tok  stop
+  [E-mtp3/off/c4] html3    html       score=1.00  ttft  1.13s  decode  46.0 tok/s   139 tok  stop
+  [E-mtp3/off/c4] code2    coding     score=1.00  ttft  1.06s  decode  47.6 tok/s   300 tok  stop
+    batch 2: agg 90.3 tok/s, wall 7.4s
+  [E-mtp3/off/c4] fmt1     format     score=1.00  ttft  0.77s  decode  41.2 tok/s    54 tok  stop
+  [E-mtp3/off/c4] json2    json       score=1.00  ttft  1.10s  decode  42.6 tok/s    79 tok  stop
+  [E-mtp3/off/c4] code3    coding     score=1.00  ttft  1.03s  decode  48.7 tok/s   243 tok  stop
+  [E-mtp3/off/c4] story2   narrative  score=1.00  ttft  0.97s  decode  46.0 tok/s   463 tok  stop
+    batch 3: agg 76.2 tok/s, wall 11.0s
+  [E-mtp3/off/c4] fmt2     format     score=1.00  ttft  0.97s  decode  41.0 tok/s   147 tok  stop
+  [E-mtp3/off/c4] reason1  reasoning  score=1.00  ttft  1.03s  decode  37.8 tok/s   167 tok  stop
+  [E-mtp3/off/c4] prose1   prose      score=0.00  ttft  0.78s  decode  37.7 tok/s   600 tok  length  fails: words 14 in 120-180
+  [E-mtp3/off/c4] story3   narrative  score=0.00  ttft  1.10s  decode  36.6 tok/s   600 tok  length  fails: words 11 in 200-300; dialogue>=6
+    batch 4: agg 86.7 tok/s, wall 17.5s
+  [E-mtp3/off/c4] json3    json       score=1.00  ttft  1.08s  decode  39.3 tok/s    59 tok  stop
+  [E-mtp3/off/c4] fmt3     format     score=1.00  ttft  0.78s  decode  33.8 tok/s    65 tok  stop
+  [E-mtp3/off/c4] sum1     summary    score=1.00  ttft  1.01s  decode  47.2 tok/s   146 tok  stop
+  [E-mtp3/off/c4] prose2   prose      score=1.00  ttft  0.83s  decode  54.0 tok/s   488 tok  stop
+    batch 5: agg 77.0 tok/s, wall 9.8s
+  [E-mtp3/off/c4] reason2  reasoning  score=1.00  ttft  0.81s  decode  42.8 tok/s    67 tok  stop
+  [E-mtp3/off/c4] sum2     summary    score=1.00  ttft  1.09s  decode  48.7 tok/s   133 tok  stop
+  [E-mtp3/off/c4] html1    html       score=1.00  ttft  0.96s  decode  46.9 tok/s   230 tok  stop
+  [E-mtp3/off/c4] prose3   prose      score=1.00  ttft  0.96s  decode  53.9 tok/s   386 tok  stop
+    batch 6: agg 100.5 tok/s, wall 8.1s
+[E-mtp3/off/c4] done: auto 0.875, ttft med 1.0s, decode med 43.2 tok/s, mixed agg med 81.8 tok/s -> results/categories_E-mtp3_off_c4_c4t0.json
+    coding     auto=1.0  ttft=1.03s  decode=47.6  tokens=300
+    reasoning  auto=1.0  ttft=1.03s  decode=37.8  tokens=67
+    html       auto=1.0  ttft=1.13s  decode=46.9  tokens=230
+    narrative  auto=0.333  ttft=1.09s  decode=38.4  tokens=600
+    summary    auto=1.0  ttft=1.01s  decode=47.2  tokens=133
+    json       auto=1.0  ttft=1.08s  decode=42.6  tokens=79
+    format     auto=1.0  ttft=0.78s  decode=41.0  tokens=65
+    prose      auto=0.667  ttft=0.83s  decode=53.9  tokens=488
