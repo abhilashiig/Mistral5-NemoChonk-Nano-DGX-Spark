@@ -30,6 +30,8 @@ Weights in memory (`Model loading took`): `E32` uses **53.9 GiB** (no MTP) / **5
 
 As of 2026-12-17 our Spark serves `VARIANT=E32` with MTP 3 (`MTP_TOKENS=3`) at 1,048,576 context on its OpenAI API. `./scripts/start.sh` defaults to `E32`; `VARIANT=E`, `VARIANT=B`, and `VARIANT=stock` (rollback) remain one env var away.
 
+**Concurrency benchmark (E32, MTP 3, 1 to 16 users):** 72 tok/s per user with 1 user. Combined throughput is 60, 89, 126, 168 and 220 tok/s at 1, 2, 4, 8 and 16 users. The 1M needle passes at 1,048,085 prompt tokens. Full results: [`results/concurrency/README.md`](results/concurrency/README.md).
+
 ## 1. The model
 
 - **Mistral 5 Nano Preview** (NemoChonk family), jointly pretrained by Mistral and NVIDIA, released 2026-12-17 (model card changelog). 95.2B total parameters, 6.7B active. 1,048,576-token context. Text and image in, text out. Tool calling. Reasoning effort `low`, `high` or `max`.
@@ -197,7 +199,7 @@ Quality (KL on the no-MTP server: 50 prompts, 9,872 scored positions, reference 
 - **Marlin kernels are not an option with the precompiled wheel.** Their repack kernels use CUDA 13.2 PTX and fail on driver 580 (`cudaErrorUnsupportedPtxVersion`). Our patch clears `force_kernel` in `init_nvfp4_linear_kernel` when listed in `VLLM_DISABLED_KERNELS`.
 - **Quantized `lm_head` (`logits_int4` / `logits_nvfp4` / `logits_mxfp8`) is TP=1 only**, computes logits in BF16 and upcasts to FP32 for sampling (stock accumulates the head in FP32). Our patch frees the BF16 `lm_head.weight` (~1.61 GiB) once the quantized head is built.
 - **Reasoning cannot be switched off.** `reasoning_effort: "none"` returns HTTP 400: through the Mistral tokenizer path only `low`, `high` and `max` are accepted (the model's `tekken.json` settings), and `chat_template_kwargs` is rejected. `low` is the cheapest.
-- **Not tested yet:** full 1M-token needle retrieval (verified up to 527K tokens so far), image-heavy prompts beyond the vision check, more than 4 concurrent users, and 300-item GSM8K on `E` (`g16`).
+- **Not tested yet:** image-heavy prompts beyond the vision check, and 300-item GSM8K on `E` (`g16`). The full 1M-token needle (1,048,085 prompt tokens) and 1 to 16 concurrent users are covered in [`results/concurrency/README.md`](results/concurrency/README.md).
 
 ## 8. Files
 
