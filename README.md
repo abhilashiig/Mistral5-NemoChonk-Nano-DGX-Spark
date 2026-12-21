@@ -1,6 +1,8 @@
-# Mistral 5 Nano (NemoChonk 95B-A7B Preview) on one DGX Spark: vLLM, 1M context, MTP, hybrid INT4/MXFP8 trunk
+# Mistral 5 Nano (NemoChonk 95B-A7B Preview) on one DGX Spark: vLLM, 1M context, MTP, hybrid INT4/MXFP8 + lossless GB10 kernels
 
-**Status: updated (2026-12-17).** The model serves on a single DGX Spark at its full 1,048,576-token context with MTP, reasoning, tool calling and vision. Our default config (`VARIANT=E32`) quantizes the memory-bound BF16 projections, dense FFNs, shared experts, MTP linears, and `lm_head` to MSE-clipped asymmetric INT4 (`g32`) on Humming (`HummingLinearKernel`), keeps SparseMQA attention and MoE latent projections in 8-bit MXFP8 on `HummingMxfp8LinearKernel`, replaces the Humming MoE ReLU^2 input-processing kernel with a bit-exact Triton kernel, and fuses all MTP draft steps into a single CUDA graph — reaching **71.5 tok/s** single-user (**2.44x** stock, **+37.5%** over 8-bit variant B), **90.8 tok/s** 4-user aggregate, **294/300 (98.0%)** on GSM8K-300 (ahead of stock's 291/300), **17/17** functional checks, and **PASS** on 131K and 523K needle retrieval.
+**Status: updated (2026-12-21, `exp/lossless-gb10-opts`).** The model serves on a single DGX Spark at its full 1,048,576-token context from the **official stock MXFP4 checkpoint** (no repacked weights, no CUDA compilation) with MTP, reasoning, tool calling and vision. Our default config (`VARIANT=E32`) combines online MSE-clipped asymmetric INT4 (`g32`) + selective MXFP8 retention on Humming with **weight-preserving / zero-quality-loss GB10 optimizations** (SM121 Humming MXFP8 tile & `sm121_v2` MoE register-spill fixes, fused bit-exact GDP decode/prefill kernels, Tekken parser drop-info cache, 40K FR-Spec MTP draft shortlist, MTP prefill row skip, activation-sparse MXFP4 W2 decode, and post-load `POSIX_FADV_DONTNEED` + `expandable_segments:True`) — reaching **104.2 tok/s** single-user (**3.56x** stock, **+45.7%** over Pass 2 `E32`), **0.14 s** TTFT, **133.9 tok/s** 4-user real-prompt aggregate (**244–255 tok/s** 4x concurrent on `spark-omlx-bench.py`), **3,631–3,653 tok/s** 32K prefill, **0.00558 mean KL** / **97.9% top-1 agreement** vs Pass 2 `E32` (at the FP noise floor), **17/17** functional checks, and **PASS** on 131K needle retrieval (`42.0 s`).
+
+Pass `SPARSE_W2=0 ./scripts/start.sh` to trade ~15–20% decode speed for **−23 GiB RAM** and a **5.20M-token KV pool** (~5x full 1M context, `97.2 GB` peak host memory) with **0.00461 mean KL** (`98.46%` top-1 agreement). Full ablation and KL parity tables: [`results/exp_lossless_gb10.md`](results/exp_lossless_gb10.md).
 
 Mistral's reference engine for [Mistral 5 Nano](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview) is a [vLLM fork](https://github.com/mistral/Mistral5-NemoChonk-Preview) that supports Hopper (sm_90) and Blackwell datacenter GPUs (sm_100/103) only. The DGX Spark's GB10 is sm_121: no tcgen05, so the fork's Blackwell MoE kernel cannot run. This recipe sends GB10 down the Hopper route with Humming's SM12x MXFP4 MoE kernels, runs in the vllm-omni nightly container (the matching torch and FlashInfer for aarch64), and adds opt-in online quantization (`INT4-asym` / `MXFP8` / `NVFP4`) plus GB10-specific kernel and CUDA-graph optimizations.
 
@@ -8,27 +10,25 @@ For the other platform, see [tonyd2wild/Mistral5-NemoChonk-Nano-4x-RTX3090](http
 
 Unofficial community recipe. Not affiliated with Mistral AI or NVIDIA. This repo has no weights.
 
-| | E32 (default) | E (INT4-g16, lower KL) | B (8-bit MXFP8) | Stock (as shipped) |
-|---|---|---|---|---|
-| Launch | `./scripts/start.sh` | `VARIANT=E ./scripts/start.sh` | `VARIANT=B ./scripts/start.sh` | `VARIANT=stock ./scripts/start.sh` |
-| What changes | GDP/FFN/shared/MTP/`lm_head` INT4-g32 + MSE clip (`Humming`); SparseMQA + latent MXFP8 (`HummingMxfp8`); Triton MoE act; fused MTP CUDA graph | Same as E32 with INT4 group size 16 | GDP + latent + `lm_head` MXFP8 (`b12x`) | Nothing (BF16 + CUTLASS MXFP8 trunk) |
-| Bytes read / decoded token (`tools/bytes_est.py`) | **3.87 GB** | 4.34 GB | 5.41 GB | 8.21 GB |
-| Context per request | 1,048,576 | 1,048,576 | 1,048,576 | 1,048,576 |
-| KV pool (MTP 3, `GMU=0.75`) | **5,060,578–5,418,328** tokens | 4,969,709 tokens | 4,161,407–4,526,010 tokens | 4,257,355 tokens |
-| Decode, 1 user, temp 0 (MTP 3) | **71.5 tok/s** | 68.1 tok/s | 52.0 tok/s | 29.3 tok/s |
-| Decode, 1 user, temp 0 (no MTP) | **52.3 tok/s** | 48.2 tok/s (fast subset) | 36.6 tok/s | 17.5 tok/s |
-| Decode per user / aggregate, 4 users (MTP 3) | **43.2 / 90.8 tok/s** | 43.2 / 81.8 tok/s | 36.0 / 74.9 tok/s | 25.4 / 51.2 tok/s |
-| Time to first token, short prompt (MTP 3) | **0.36 s** | 0.36 s | 0.38 s | 0.45 s |
-| Cold prefill (8.2K / 32.7K tokens) | **3,208 / 3,341 tok/s** | **3,225 / 3,362 tok/s** | — | 2,520 / 2,570 tok/s |
-| MTP acceptance (3 draft tokens) | 2.32 to 2.36 | 2.30 to 2.36 | 2.37 to 2.38 | 2.37 to 2.40 |
-| Top-1 agreement vs stock / mean KL | 0.9453 / 0.02775 | 0.9541 / 0.01972 | 0.9653 / 0.0101 | 0.9769 / 0.00466 (noise floor) |
-| GSM8K-300 / GSM8K-50 (effort low) | **294/300 (98.0%)** / 48/50 | — / 49/50 | 293/300 (97.7%) / 48/50 | 291/300 (97.0%) / 49/50 |
-| Functional checks | **17/17** | **17/17** | **17/17** | **17/17** |
-| Long-context needle retrieval | **131K & 523K PASS** | — | 131K & 527K PASS | — |
+| | E32 (default, lossless + `SPARSE_W2=1`) | E32 low-mem (`SPARSE_W2=0`) | E32 Pass 2 (prev default) | B (8-bit MXFP8) | Stock (as shipped) |
+|---|---|---|---|---|---|
+| Launch | `./scripts/start.sh` | `SPARSE_W2=0 ./scripts/start.sh` | `MTP_TOKENS=3` (Pass 2 patch) | `VARIANT=B ./scripts/start.sh` | `VARIANT=stock ./scripts/start.sh` |
+| What changes | E32 + SM121 Humming tile/`sm121_v2` + fused GDP + parser cache + 40K draft shortlist + `SPARSE_W2=1` (`MTP=2`) | Same without `SPARSE_W2` (−23 GiB RAM) | INT4-g32 + SparseMQA/latent MXFP8 + Triton MoE act + fused MTP (`MTP=3`) | GDP + latent + `lm_head` MXFP8 (`b12x`) | Nothing (BF16 + CUTLASS MXFP8 trunk) |
+| Context per request | 1,048,576 | 1,048,576 | 1,048,576 | 1,048,576 | 1,048,576 |
+| KV pool (`GMU`) | **1.69M** tokens (`0.78`, 1.61x 1M) | **5.20M** tokens (`0.75`, 4.96x 1M) | 5.06M–5.42M tokens (`0.75`) | 4.16M–4.53M tokens (`0.75`) | 4.26M tokens (`0.75`) |
+| Real-prompt decode, 1 user, temp 0 | **104.2 tok/s** (`MTP=2`) | — | 71.5 tok/s (`MTP=3`) | 52.0 tok/s | 29.3 tok/s |
+| Real-prompt decode per user / agg, 4 users | **65.9 / 133.9 tok/s** | — | 43.2 / 90.8 tok/s | 36.0 / 74.9 tok/s | 25.4 / 51.2 tok/s |
+| Time to first token, short prompt | **0.14 s** | — | 0.36 s | 0.38 s | 0.45 s |
+| `spark-omlx-bench` single decode (32K / 64K / 128K / 200K) | **99.7 / 91.2 / 82.1 / 78.2 t/s** | **83.2 / 84.5 / 74.6 / 66.7 t/s** | 69.7 / 60.0 / 56.6 / 54.7 t/s | — | — |
+| `spark-omlx-bench` concurrent `pp1k` (1x / 2x / 4x) | **110.9 / 157.8 / 244.3 t/s** (`114.7 / 176.9 / 255.2` w/ `MTP=3`) | **95.5 / 144.3 / 207.9 t/s** (`96.4 / 144.2 / 213.5` w/ `MTP=3`) | 80.3 / 112.1 / 196.9 t/s | — | — |
+| Cold prefill (32K / 128K / 200K) | **3,631 / 3,146 / 2,871 t/s** | **3,653 / 3,172 / 2,894 t/s** | 3,094 / 2,763 / 2,548 t/s | — | 2,570 t/s (32K) |
+| Parity vs Pass 2 `E32` (9,975 pos, `batch<=16`) | **0.9790 top-1 / 0.00558 KL** | **0.9846 top-1 / 0.00461 KL** | reference (0.02775 KL vs stock) | 0.0101 KL vs stock | 0.00466 KL noise floor |
+| Functional checks | **17/17** | **17/17** | **17/17** | **17/17** | **17/17** |
+| Long-context needle retrieval | **131K PASS (42.0 s)** | — | **131K, 523K, 1M PASS** | 131K & 527K PASS | — |
 
-Weights in memory (`Model loading took`): `E32` uses **53.9 GiB** (no MTP) / **55.6 GiB** (MTP 3), compared to `58.1 / 59.8 GiB` stock (`25 GiB` system RAM still available while serving with `GMU=0.75`).
+Weights in memory (`Model loading took`): `E32` with `SPARSE_W2=1` uses **78.73 GiB** (`100.5 GB` peak host RAM with `POSIX_FADV_DONTNEED` + `expandable_segments:True`); `SPARSE_W2=0` uses **55.55 GiB** (`97.2 GB` peak host RAM).
 
-As of 2026-12-17 our Spark serves `VARIANT=E32` with MTP 3 (`MTP_TOKENS=3`) at 1,048,576 context on its OpenAI API. `./scripts/start.sh` defaults to `E32`; `VARIANT=E`, `VARIANT=B`, and `VARIANT=stock` (rollback) remain one env var away.
+As of 2026-12-21 (`exp/lossless-gb10-opts`), `./scripts/start.sh` defaults to `VARIANT=E32` with `SPARSE_W2=1`, `MTP_TOKENS=2`, `GMU=0.78`, and 1,048,576 context. `SPARSE_W2=0` (high-KV low-mem), `MTP_TOKENS=3` (peak 1x–4x short-prompt throughput), `VARIANT=E`, `VARIANT=B`, and `VARIANT=stock` remain one env var away.
 
 **Concurrency benchmark (E32, MTP 3, 1 to 16 users):** 72 tok/s per user with 1 user. Combined throughput is 60, 89, 126, 168 and 220 tok/s at 1, 2, 4, 8 and 16 users. The 1M needle passes at 1,048,085 prompt tokens. Full results: [`results/concurrency/README.md`](results/concurrency/README.md).
 
@@ -78,31 +78,37 @@ NEMO_HOME=~/nemochonk MODEL_DIR=~/models/NemoChonk-Nano-95B-A7B-Preview ./script
 ## 4. Run
 
 ```bash
-./scripts/start.sh                  # VARIANT=E32 (default): INT4-g32 + SparseMQA/latent MXFP8, MTP 3, 1M context, port 8000
-VARIANT=E ./scripts/start.sh        # INT4-g16 + SparseMQA/latent MXFP8 (lower KL, 68.1 tok/s)
-VARIANT=B ./scripts/start.sh        # 8-bit MXFP8 GDP + latent + lm_head on b12x (52.0 tok/s)
-VARIANT=A ./scripts/start.sh        # 8-bit MXFP8 GDP + latent on b12x, BF16 lm_head
-VARIANT=S2 ./scripts/start.sh       # stock weights, MXFP8 trunk moved to b12x
-VARIANT=stock ./scripts/start.sh    # stock weights & stock kernels (rollback)
-MTP=0 ./scripts/start.sh            # any variant without MTP
+./scripts/start.sh                         # VARIANT=E32 (default): lossless GB10 stack + SPARSE_W2=1, MTP 2, 1M ctx, GMU=0.78
+MTP_TOKENS=3 ./scripts/start.sh            # Same with MTP 3 (peak 1x/2x/4x short-prompt decode: 115 / 177 / 255 t/s)
+SPARSE_W2=0 ./scripts/start.sh             # Low-mem / high-KV mode (-23 GiB RAM, ~5.2M KV tokens at GMU=0.75)
+VARIANT=E ./scripts/start.sh               # INT4-g16 + selective MXFP8 + lossless GB10 stack
+VARIANT=B ./scripts/start.sh               # 8-bit MXFP8 GDP + latent + lm_head on b12x
+VARIANT=A ./scripts/start.sh               # 8-bit MXFP8 GDP + latent on b12x, BF16 lm_head
+VARIANT=S2 ./scripts/start.sh              # stock weights, MXFP8 trunk moved to b12x
+VARIANT=stock ./scripts/start.sh           # stock weights & stock kernels (rollback)
+MTP=0 ./scripts/start.sh                   # any variant without MTP
 ./scripts/stop.sh
 ```
 
 (`scripts/start_fp8.sh` is kept as a backwards-compatible wrapper that also defaults `VARIANT=E32` and delegates to `scripts/start.sh`.)
 
-`start.sh` runs `scripts/serve.sh` inside the container and waits for the server. Env overrides: `VARIANT` (`E32`), `PORT` (`8000`), `MAXLEN` (`1048576`), `MAXSEQS` (`16`), `MAXBATCHED` (`8192`), `GMU` (`0.75`), `MTP` (`1`), `MTP_TOKENS` (`3`). Logs go to `$NEMO_HOME/logs/`, newest at `serve_latest.log`. Weights load in about 52 to 73 s.
+`start.sh` runs `scripts/serve.sh` inside the container and waits for the server. Env overrides: `VARIANT` (`E32`), `PORT` (`8000`), `MAXLEN` (`1048576`), `MAXSEQS` (`16`), `MAXBATCHED` (`8192`), `GMU` (`0.78` when `SPARSE_W2=1`, `0.75` when `SPARSE_W2=0`), `MTP` (`1`), `MTP_TOKENS` (`2`), `SPARSE_W2` (`1`), `SHORTLIST` (`1`). Logs go to `$NEMO_HOME/logs/`, newest at `serve_latest.log`. Weights load in about 60 to 66 s.
 
 | Flag or setting | Why |
 |---|---|
 | `--tokenizer-mode mistral --config-format mistral --load-format mistral` | The checkpoint ships Mistral-format `params.json` and `tekken.json`, as the model card runs it. |
 | `--max-model-len 1048576` | The model's full context. |
-| `--gpu-memory-utilization 0.75` | Leaves about a quarter of the 128 GB unified memory to the OS and everything else, and gives a **5.1M to 5.4M-token KV pool** on `E32` (~5x a full 1M-token request). |
-| `--speculative-config '{"method": "mtp", "num_speculative_tokens": 3}'` | The checkpoint's own MTP layer. `MTP_TOKENS=3` is faster on GB10 than `MTP_TOKENS=4` (`71.5 / 90.8` vs `70.0 / 77.8` tok/s). |
+| `--gpu-memory-utilization 0.78` (`0.75` w/ `SPARSE_W2=0`) | Gives **1.69M KV tokens** (`1.61x` full 1M context) with `SPARSE_W2=1`, or **5.20M KV tokens** (`4.96x` full 1M context) with `SPARSE_W2=0`. |
+| `--speculative-config '{"method": "mtp", "num_speculative_tokens": 2}'` | With the 40K FR-Spec draft shortlist (`patches/shortlist_union_40704.json`), `MTP_TOKENS=2` is the best all-around default across long-context (`82.1 / 78.2 t/s` at 128K/200K) and real-prompt C1/C4 (`104.2 / 133.9 tok/s`); set `MTP_TOKENS=3` for peak short-prompt 1x–4x concurrency (`114.7 / 176.9 / 255.2 t/s`). |
 | `--mm-encoder-attn-backend TORCH_SDPA` | Section 3. |
-| `--reasoning-parser mistral --tool-call-parser mistral --enable-auto-tool-choice` | Reasoning in `message.reasoning`, OpenAI-style tool calls. |
-| `VLLM_ML5_ONLINE_INT4=1`, `VLLM_ML5_INT4_LM_HEAD=1`, `VLLM_ML5_INT4_GROUP_SIZE=32`, `VLLM_ML5_KEEP_ATTN=1`, `VLLM_ML5_KEEP_LATENT=1` | Set by `start.sh` for `E32` (`16` for `E`): quantizes BF16/MXFP8 trunk + `lm_head` to MSE-clipped asymmetric INT4 (`HummingLinearKernel`) while retaining SparseMQA & latent projections in MXFP8 (`patches/README.md`). |
-| `VLLM_ML5_FAST_MOE_ACT=1`, `VLLM_ML5_INT4_MSE_CLIP=1` | Enabled by default when the patch is applied: bit-exact Triton `CLAMPED_RELU2_NO_MUL` MoE activation and vectorized load-time INT4 MSE range clipping (`=0` disables). |
-| `VLLM_DISABLED_KERNELS=...` | For `E32`/`E`, disables CUTLASS/CutEDSL/Marlin/B12x/Emulation MXFP8 & NVFP4 kernels so quantized INT4 layers select `HummingLinearKernel` and retained MXFP8 layers select `HummingMxfp8LinearKernel` (~48 us on small shapes vs ~71–85 us on b12x). |
+| `--reasoning-parser mistral --tool-call-parser mistral --enable-auto-tool-choice --enable-prompt-tokens-details` | Reasoning in `message.reasoning`, OpenAI-style tool calls, and `usage.prompt_tokens_details.cached_tokens` reporting. |
+| `VLLM_ML5_ONLINE_INT4=1`, `VLLM_ML5_INT4_LM_HEAD=1`, `VLLM_ML5_INT4_GROUP_SIZE=32`, `VLLM_ML5_INT4_MSE_CLIP=1`, `VLLM_ML5_KEEP_ATTN=1`, `VLLM_ML5_KEEP_LATENT=1` | Quantizes BF16/MXFP8 trunk + `lm_head` to MSE-clipped asymmetric INT4 (`HummingLinearKernel`) while retaining SparseMQA & latent projections in MXFP8 (`patches/README.md`). |
+| `VLLM_ML5_HUMMING_MXFP8_TILE_FIX=1`, `VLLM_ML5_HUMMING_MOE_TUNE=sm121_v2`, `VLLM_ML5_FAST_MOE_ACT=1` | SM121 Humming MXFP8 & MoE register-spill fixes plus bit-exact Triton `CLAMPED_RELU2_NO_MUL` MoE activation. |
+| `VLLM_ML5_FAST_GDP_DECODE=1`, `VLLM_ML5_GDP_DECODE_FUSE_GATES=1`, `VLLM_ML5_GDP_PREFILL_*`, `VLLM_PARSER_DROP_INFO_CACHE=1` | Bit-exact fused Triton GDP decode/prefill kernels (+14–18% prefill) and Tekken streaming parser drop-info cache (cuts TTFT `0.36s -> 0.14s`). |
+| `VLLM_ML5_MTP_HEAD_SHORTLIST=/recipe/patches/shortlist_union_40704.json`, `VLLM_ML5_MTP_SLICE_ROWS=1` | FR-Spec 40K draft vocabulary (exact target verification over all 262K tokens) and MTP prefill row skip. |
+| `VLLM_ML5_SPARSE_W2=1` (opt-out: `SPARSE_W2=0`) | Exploits ~87.7% exact zeros after clamped ReLU² via column-major MXFP4 W2 decode for batches `<= 16` (+35–57% decode, `0.00558` KL vs Pass 2 `E32`, +23 GiB RAM). |
+| `VLLM_ML5_DROP_WEIGHT_PAGECACHE=1`, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` | Evicts loaded safetensors shards from OS page cache (`POSIX_FADV_DONTNEED`) and prevents unified-memory fragmentation on long prompts. |
+| `VLLM_DISABLED_KERNELS=...` | For `E32`/`E`, disables CUTLASS/CutEDSL/Marlin/B12x/Emulation MXFP8 & NVFP4 kernels so quantized INT4 layers select `HummingLinearKernel` and retained MXFP8 layers select `HummingMxfp8LinearKernel`. |
 
 The KV cache stays small for a 1M context because only the 8 sparse-MQA layers (plus the MTP layer) and their indexers keep a per-token cache (one KV head, `fp8_ds_mla`); the 32 GDP layers keep a fixed-size state per request.
 
@@ -205,20 +211,22 @@ Quality (KL on the no-MTP server: 50 prompts, 9,872 scored positions, reference 
 
 ```
 patches/BASE_COMMIT                     fork commit the patches are made against
-patches/all_patches.diff                full sm_121 + INT4/MXFP8/Triton-MoE/fused-MTP patch (what install.sh applies)
+patches/all_patches.diff                full sm_121 + INT4/MXFP8 + lossless Pass 3/GDP/L1/L2/L7/UMA patch (what install.sh applies)
+patches/shortlist_union_40704.json      40,704-token FR-Spec draft vocabulary shortlist (default)
+patches/shortlist_32k.json              32,768-token FR-Spec draft vocabulary shortlist
 patches/sm121_dispatch.diff             historical Pass 1 subset: GB10 Hopper MoE route + sparse MQA on sm_12x
 patches/online_mxfp8_and_lm_head.diff   historical Pass 1 subset: opt-in MXFP8 + lm_head switches
 patches/README.md                       notes on each patch component and env switch
 scripts/common.sh                       settings (sourced by the others)
 scripts/install.sh                      fork + patches + container + venv
-scripts/start.sh, serve.sh              main launcher (VARIANT=E32 default; VARIANT=E|B|A|S2|stock selectable)
+scripts/start.sh, serve.sh              main launcher (VARIANT=E32 default w/ lossless GB10 opts; SPARSE_W2=0, MTP_TOKENS, VARIANT=E|B|A|S2|stock selectable)
 scripts/start_fp8.sh                    backwards-compatible wrapper (defaults VARIANT=E32, forwards to start.sh)
 scripts/stop.sh
 scripts/constraints.txt                 pins the image's torch / FlashInfer / CUDA packages for pip
 scripts/weights.sha256                  sha256 of the 4 weight shards and tekken.json (match Hugging Face)
 eval/                                   test harness (section 5)
 tools/                                  decode-shape GEMM microbenchmarks and the bytes-per-token estimate
-results/                                stock/, S2/, A/, B/, E/, E32/, full_bench_2000tok/, drive.log, stock_*.log
+results/                                stock/, S2/, A/, B/, E/, E32/, full_bench_2000tok/, concurrency/, exp_lossless_gb10.md, drive.log, stock_*.log
 ```
 
 Paths and ports in the logs were made generic (`$NEMO_HOME`, `$PORT`). The per-prompt JSON outputs of the bench and the raw KL score files are not included.
@@ -226,6 +234,9 @@ Paths and ports in the logs were made generic (`$NEMO_HOME`, `$PORT`). The per-p
 ## Credits
 
 - [Mistral AI](https://mistral.ai) for Mistral 5 Nano and the [NemoChonk vLLM fork](https://github.com/mistral/Mistral5-NemoChonk-Preview) (Apache-2.0); NVIDIA, Mistral's pretraining partner on this model.
+- [tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark](https://github.com/tonyd2wild/Mistral5-NemoChonk-Nano-DGX-Spark) for the upstream DGX Spark recipe, Pass 1–2 INT4-g32/MXFP8 hybrid trunk, Triton clamped ReLU² activation, fused SparseMQA MTP CUDA graph, and evaluation harness (Apache-2.0).
+- [Florian (0x666c6f/Mistral5-NemoChonk-Preview)](https://github.com/0x666c6f/Mistral5-NemoChonk-Preview) for the lossless GB10 optimizations ported into `exp/lossless-gb10-opts` (Apache-2.0): SM121 Humming MXFP8 tile & `sm121_v2` MoE tuning, fused GDP decode/prefill kernels, streaming parser drop-info cache, FR-Spec draft shortlists (`shortlist_union_40704.json`), MTP prefill row skip, activation-sparse MXFP4 W2 decode (`SPARSE_W2`), and post-load `POSIX_FADV_DONTNEED`.
+- [sojufx/Mistral5-NemoChonk-Nano-NVFP4-DGX-Spark](https://github.com/sojufx/Mistral5-NemoChonk-Nano-NVFP4-DGX-Spark) for the FR-Spec reduced draft vocabulary inspiration, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` UMA fragmentation finding, and `--enable-prompt-tokens-details` serving tips (Apache-2.0).
 - The [vLLM](https://github.com/vllm-project/vllm) project (Apache-2.0) and the vllm-omni nightly image.
 - [FlashInfer](https://github.com/flashinfer-ai/flashinfer) (CUTLASS and b12x MXFP8 GEMMs), Humming kernels (SM12x MXFP4 MoE, INT4 asym, and MXFP8), [flash-linear-attention](https://github.com/fla-org/flash-linear-attention) (GDP recurrence), [Triton](https://github.com/triton-lang/triton).
 - [GSM8K](https://github.com/openai/grade-school-math) (Cobbe et al., 2021) for test items in `eval/`.
