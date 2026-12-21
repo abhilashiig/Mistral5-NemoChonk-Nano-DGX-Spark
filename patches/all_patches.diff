@@ -1,23 +1,569 @@
+diff --git a/vllm/envs.py b/vllm/envs.py
+index 1cacd07..7c03ddc 100644
+--- a/vllm/envs.py
++++ b/vllm/envs.py
+@@ -146,6 +146,22 @@ if TYPE_CHECKING:
+     VLLM_USE_OINK_OPS: bool = False
+     VLLM_MXFP4_EMULATION_DEQUANT_AT_LOAD: bool = False
+     VLLM_MXFP8_EMULATION_DEQUANT_AT_LOAD: bool = True
++    VLLM_MXFP8_FLASHINFER_PAD_M: Literal["0", "32"] = "0"
++    VLLM_ML5_ONLINE_MXFP8: bool = False
++    VLLM_ML5_MXFP8_LM_HEAD: bool = False
++    VLLM_ML5_FP8_LM_HEAD: bool = False
++    VLLM_ML5_ONLINE_INT4: bool = False
++    VLLM_ML5_INT4_LM_HEAD: bool = False
++    VLLM_ML5_MTP_INT4_HEAD: bool = False
++    VLLM_ML5_MTP_HEAD_SHORTLIST: str = ""
++    VLLM_ML5_MTP_SLICE_ROWS: Literal["0", "1"] = "0"
++    VLLM_ML5_INT4_GROUP_SIZE: Literal["16", "32"] = "32"
++    VLLM_ML5_INT4_MSE_CLIP: bool = False
++    VLLM_ML5_KEEP_ATTN: bool = False
++    VLLM_ML5_KEEP_LATENT: bool = False
++    VLLM_ML5_HUMMING_MXFP8_TILE_FIX: bool = False
++    VLLM_PARSER_DROP_INFO_CACHE: bool = False
++    VLLM_MTP_LM_HEAD_PAD_M: int = 0
+     VLLM_RESIDUAL_SP_MIN_TOKENS: int = 1024
+     VLLM_ROCM_USE_AITER: bool = False
+     VLLM_ROCM_USE_AITER_CUSTOM_AR: bool = True
+@@ -211,6 +227,17 @@ if TYPE_CHECKING:
+     VLLM_HUMMING_INPUT_QUANT_CONFIG: dict[str, Any] | None = None
+     VLLM_HUMMING_USE_F16_ACCUM: bool = False
+     VLLM_HUMMING_MOE_GEMM_TYPE: Literal["indexed", "grouped", "auto"] | None = None
++    VLLM_ML5_FAST_MOE_ACT: bool = False
++    VLLM_ML5_SPARSE_W2: bool = False
++    VLLM_ML5_FAST_GDP_DECODE: bool = False
++    VLLM_ML5_GDP_DECODE_FUSE_GATES: bool = False
++    VLLM_ML5_GDP_PREFILL_PACK_QK: bool = False
++    VLLM_ML5_GDP_FLA_PREFILL_CHECKPOINT: bool = False
++    VLLM_ML5_GDP_PREFILL_FUSE: bool = False
++    VLLM_ML5_GDP_PREFILL_CONV_PACK: bool = False
++    VLLM_ML5_GDP_PREFILL_ZERO_COPY: bool = False
++    VLLM_ML5_HUMMING_MOE_TUNE: str = ""
++    VLLM_ML5_DROP_WEIGHT_PAGECACHE: bool = False
+     VLLM_B12X_MOE_FP4_FORCE_A16: bool = False
+     VLLM_STRICT_QUANT_SCHEME: bool = False
+     VLLM_DEEPEPLL_NVFP4_DISPATCH: bool = False
+@@ -1354,6 +1381,68 @@ environment_variables: dict[str, Callable[[], Any]] = {
+         os.getenv("VLLM_MXFP8_EMULATION_DEQUANT_AT_LOAD", "True").lower()
+         in ("true", "1")
+     ),
++    # On SM12x, set to 32 to pad small FlashInfer CUTLASS MXFP8 GEMMs to 32 rows.
++    "VLLM_MXFP8_FLASHINFER_PAD_M": env_with_choices(
++        "VLLM_MXFP8_FLASHINFER_PAD_M", "0", ["0", "32"]
++    ),
++    # Quantize unscaled ML5 projections to MXFP8 at load time (TP=1).
++    "VLLM_ML5_ONLINE_MXFP8": lambda: (
++        os.getenv("VLLM_ML5_ONLINE_MXFP8", "0").lower() in ("true", "1")
++    ),
++    # Select one format for the shared ML5 target and MTP lm_head (TP=1).
++    "VLLM_ML5_MXFP8_LM_HEAD": lambda: (
++        os.getenv("VLLM_ML5_MXFP8_LM_HEAD", "0").lower() in ("true", "1")
++    ),
++    "VLLM_ML5_FP8_LM_HEAD": lambda: (
++        os.getenv("VLLM_ML5_FP8_LM_HEAD", "0").lower() in ("true", "1")
++    ),
++    # Serve the ML5 trunk linears as INT4 W4A16 quantized at load time; takes
++    # precedence over VLLM_ML5_ONLINE_MXFP8.
++    "VLLM_ML5_ONLINE_INT4": lambda: (
++        os.getenv("VLLM_ML5_ONLINE_INT4", "0").lower() in ("true", "1")
++    ),
++    # With VLLM_ML5_ONLINE_INT4, also quantize the shared target/MTP lm_head.
++    "VLLM_ML5_INT4_LM_HEAD": lambda: (
++        os.getenv("VLLM_ML5_INT4_LM_HEAD", "0").lower() in ("true", "1")
++    ),
++    # Run the single-layer MTP FFN only on sampled rows after cache writes.
++    "VLLM_ML5_MTP_SLICE_ROWS": env_with_choices(
++        "VLLM_ML5_MTP_SLICE_ROWS", "0", ["0", "1"]
++    ),
++    # Quantize a private ML5 MTP head from the BF16 checkpoint (TP=1, PP=1).
++    "VLLM_ML5_MTP_INT4_HEAD": lambda: (
++        os.getenv("VLLM_ML5_MTP_INT4_HEAD", "0").lower() in ("true", "1")
++    ),
++    # Sorted target token IDs for a private INT4 MTP head (JSON or PT).
++    "VLLM_ML5_MTP_HEAD_SHORTLIST": lambda: os.getenv("VLLM_ML5_MTP_HEAD_SHORTLIST", ""),
++    # Input channels per scale of the online INT4 weights.
++    "VLLM_ML5_INT4_GROUP_SIZE": env_with_choices(
++        "VLLM_ML5_INT4_GROUP_SIZE", "32", ["16", "32"]
++    ),
++    # Shrink each INT4 group's range to the factor with the lowest squared error.
++    "VLLM_ML5_INT4_MSE_CLIP": lambda: (
++        os.getenv("VLLM_ML5_INT4_MSE_CLIP", "0").lower() in ("true", "1")
++    ),
++    # With VLLM_ML5_ONLINE_INT4, keep the MXFP8 SparseMQA projections in MXFP8.
++    "VLLM_ML5_KEEP_ATTN": lambda: (
++        os.getenv("VLLM_ML5_KEEP_ATTN", "0").lower() in ("true", "1")
++    ),
++    # With VLLM_ML5_ONLINE_INT4, keep the routed latent projections in MXFP8.
++    "VLLM_ML5_KEEP_LATENT": lambda: (
++        os.getenv("VLLM_ML5_KEEP_LATENT", "0").lower() in ("true", "1")
++    ),
++    # On SM121, pipeline Humming MXFP8 linear tiles that spill registers
++    # (block_m 64 and 192) less deeply.
++    "VLLM_ML5_HUMMING_MXFP8_TILE_FIX": lambda: (
++        os.getenv("VLLM_ML5_HUMMING_MXFP8_TILE_FIX", "0").lower() in ("true", "1")
++    ),
++    # Reuse the streaming parser's special-token drop lexer across requests
++    # sharing the same parser config and tokenizer.
++    "VLLM_PARSER_DROP_INFO_CACHE": lambda: (
++        os.getenv("VLLM_PARSER_DROP_INFO_CACHE", "0").lower() in ("true", "1")
++    ),
++    # Zero-pad smaller ML5 MTP lm_head batches to this many rows (0: off).
++    "VLLM_MTP_LM_HEAD_PAD_M": lambda: int(os.getenv("VLLM_MTP_LM_HEAD_PAD_M", "0")),
+     # Minimum tokens per forward for residual sequence parallelism in supported
+     # models Default: 1024;
+     "VLLM_RESIDUAL_SP_MIN_TOKENS": lambda: int(
+@@ -1747,6 +1836,55 @@ environment_variables: dict[str, Callable[[], Any]] = {
+     "VLLM_HUMMING_MOE_GEMM_TYPE": lambda: os.environ.get(
+         "VLLM_HUMMING_MOE_GEMM_TYPE", None
+     ),
++    # Run Humming's unquantized CLAMPED_RELU2_NO_MUL down-projection input
++    # through a bit-exact Triton kernel instead of Humming's process_input.
++    "VLLM_ML5_FAST_MOE_ACT": lambda: maybe_convert_bool(
++        os.environ.get("VLLM_ML5_FAST_MOE_ACT", "0")
++    ),
++    # Requantize routed MXFP4 down projections along N for sparse decode.
++    "VLLM_ML5_SPARSE_W2": lambda: maybe_convert_bool(
++        os.environ.get("VLLM_ML5_SPARSE_W2", "0")
++    ),
++    # Fuse the three Householder updates per token in ML5's FLA decode fallback.
++    "VLLM_ML5_FAST_GDP_DECODE": lambda: (
++        os.getenv("VLLM_ML5_FAST_GDP_DECODE", "0").lower() in ("true", "1")
++    ),
++    "VLLM_ML5_GDP_DECODE_FUSE_GATES": lambda: (
++        os.getenv("VLLM_ML5_GDP_DECODE_FUSE_GATES", "0").lower() in ("true", "1")
++    ),
++    # Fuse q/k L2 normalization and Householder expansion in ML5's FLA prefill.
++    "VLLM_ML5_GDP_PREFILL_PACK_QK": lambda: (
++        os.getenv("VLLM_ML5_GDP_PREFILL_PACK_QK", "0").lower() in ("true", "1")
++    ),
++    # Emit prefix-cache checkpoints from ML5's FLA prefill, as the cuDNN one does,
++    # so the scheduler need not split prefills at them.
++    "VLLM_ML5_GDP_FLA_PREFILL_CHECKPOINT": lambda: (
++        os.getenv("VLLM_ML5_GDP_FLA_PREFILL_CHECKPOINT", "0").lower() in ("true", "1")
++    ),
++    # Keep queries and outputs compact across Householder updates in ML5's FLA prefill.
++    "VLLM_ML5_GDP_PREFILL_FUSE": lambda: (
++        os.getenv("VLLM_ML5_GDP_PREFILL_FUSE", "0").lower() in ("true", "1")
++    ),
++    "VLLM_ML5_GDP_PREFILL_CONV_PACK": lambda: (
++        os.getenv("VLLM_ML5_GDP_PREFILL_CONV_PACK", "0").lower() in ("true", "1")
++    ),
++    "VLLM_ML5_GDP_PREFILL_ZERO_COPY": lambda: (
++        os.getenv("VLLM_ML5_GDP_PREFILL_ZERO_COPY", "0").lower() in ("true", "1")
++    ),
++    # SM121 Humming MoE tuning preset for the ML5 routed experts: "1"/"stages"/
++    # "sm121_v1" deepens pipelines and avoids the spilling 128-row tile;
++    # "tile"/"sm121_v2" also narrows the decode down-projection tile.
++    "VLLM_ML5_HUMMING_MOE_TUNE": env_with_choices(
++        "VLLM_ML5_HUMMING_MOE_TUNE",
++        "",
++        ["", "0", "1", "stages", "sm121_v1", "tile", "sm121_v2"],
++    ),
++    # Evict safetensors weight shards from the Linux page cache after loading
++    # via POSIX_FADV_DONTNEED (frees UMA memory on DGX Spark / GB10).
++    "VLLM_ML5_DROP_WEIGHT_PAGECACHE": lambda: os.getenv(
++        "VLLM_ML5_DROP_WEIGHT_PAGECACHE"
++    )
++    == "1",
+     # Whether to use DeepEPLL kernels for NVFP4 quantization and dispatch method
+     # only supported on Blackwell GPUs and with
+     # https://github.com/deepseek-ai/DeepEP/pull/341
+@@ -2728,6 +2866,8 @@ def compile_factors() -> dict[str, object]:
+         "VLLM_RUST_FRONTEND_PATH",
+         "FORCE_COLOR",
+         "VLLM_REQUEST_BODY_LOG_LEVEL",
++        # Output-parser setup cache; does not affect compiled graphs.
++        "VLLM_PARSER_DROP_INFO_CACHE",
+         # Where Engram host tables live; the GPU views and graphs are the same.
+         "VLLM_ROCM_ENGRAM_HIP_VMM",
+     }
 diff --git a/vllm/model_executor/kernels/linear/__init__.py b/vllm/model_executor/kernels/linear/__init__.py
-index 26a61aa..dbc2ae4 100644
+index 26a61aa..0f9d900 100644
 --- a/vllm/model_executor/kernels/linear/__init__.py
 +++ b/vllm/model_executor/kernels/linear/__init__.py
-@@ -1409,6 +1409,10 @@ def init_nvfp4_linear_kernel(
+@@ -1408,6 +1408,9 @@ def init_nvfp4_linear_kernel(
+             force_kernel = FlashInferCuteDslNvFp4W4A16LinearKernel
          elif not prefers_humming(compute_capability):
              force_kernel = MarlinNvFp4LinearKernel
++        # A preference, not a requirement: auto-select if the user disabled it.
++        if force_kernel and force_kernel.__name__ in envs.VLLM_DISABLED_KERNELS:
++            force_kernel = None
  
-+    if force_kernel is not None and force_kernel.__name__ in (
-+        envs.VLLM_DISABLED_KERNELS or []
-+    ):
-+        force_kernel = None
      if force_kernel is not None:
          if use_a16 and force_kernel not in a16_kernels:
-             raise ValueError(f"{force_kernel.__name__} does not support W4A16")
+diff --git a/vllm/model_executor/kernels/linear/cute_dsl/ll_bf16.py b/vllm/model_executor/kernels/linear/cute_dsl/ll_bf16.py
+index 9d1573b..7d096f5 100644
+--- a/vllm/model_executor/kernels/linear/cute_dsl/ll_bf16.py
++++ b/vllm/model_executor/kernels/linear/cute_dsl/ll_bf16.py
+@@ -27,6 +27,16 @@ def is_available() -> bool:
+     return is_cutedsl_available("ll_bf16_gemm")
+ 
+ 
++def is_sm12x_supported() -> bool:
++    from vllm.platforms import current_platform
++
++    return (
++        current_platform.is_cuda()
++        and current_platform.get_device_capability() in ((12, 0), (12, 1))
++        and is_available()
++    )
++
++
+ # Default configs
+ _DEFAULT_DOTPROD_BS = 128
+ _DEFAULT_DOTPROD_MAX_M = 4
+diff --git a/vllm/model_executor/kernels/linear/mxfp8/flashinfer.py b/vllm/model_executor/kernels/linear/mxfp8/flashinfer.py
+index 5af430c..97d9bf5 100644
+--- a/vllm/model_executor/kernels/linear/mxfp8/flashinfer.py
++++ b/vllm/model_executor/kernels/linear/mxfp8/flashinfer.py
+@@ -3,6 +3,7 @@
+ 
+ import torch
+ 
++from vllm import envs
+ from vllm.logger import init_logger
+ from vllm.model_executor.layers.fusion.quant_activation import (
+     QuantizedActivation,
+@@ -67,6 +68,14 @@ class FlashInferCutlassMxfp8LinearKernel(Mxfp8LinearKernel):
+ 
+     supports_pre_processed_weights = True
+ 
++    def __init__(self, config: Mxfp8LinearLayerConfig) -> None:
++        super().__init__(config)
++        self.pad_m = (
++            int(envs.VLLM_MXFP8_FLASHINFER_PAD_M)
++            if current_platform.is_device_capability_family(120)
++            else 0
++        )
++
+     @classmethod
+     def is_supported(
+         cls, compute_capability: int | None = None
+@@ -137,6 +146,14 @@ class FlashInferCutlassMxfp8LinearKernel(Mxfp8LinearKernel):
+                 x.view(-1, K), is_sf_swizzled_layout=True
+             )
+ 
++        m = input_mxfp8.shape[0]
++        pad_rows = self.pad_m > 0 and 0 < m < self.pad_m
++        if pad_rows:
++            # F8_128x4 scales already cover 128 rows, including the padding.
++            input_mxfp8 = torch.nn.functional.pad(
++                input_mxfp8.view(torch.uint8), (0, 0, 0, self.pad_m - m)
++            ).view(input_mxfp8.dtype)
++
+         if not weight.is_contiguous():
+             weight = weight.contiguous()
+ 
+@@ -148,6 +165,8 @@ class FlashInferCutlassMxfp8LinearKernel(Mxfp8LinearKernel):
+             out_dtype=out_dtype,
+             backend="cutlass",
+         )
++        if pad_rows:
++            output = output[:m]
+         if padded_n != N:
+             output = output[:, :N].contiguous()
+ 
+diff --git a/vllm/model_executor/kernels/linear/mxfp8/humming.py b/vllm/model_executor/kernels/linear/mxfp8/humming.py
+index d1d5132..62cd16c 100644
+--- a/vllm/model_executor/kernels/linear/mxfp8/humming.py
++++ b/vllm/model_executor/kernels/linear/mxfp8/humming.py
+@@ -1,8 +1,12 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
++import copy
++import json
++
+ import torch
+ 
++from vllm import envs
+ from vllm.model_executor.layers.quantization.utils.humming import (
+     apply_humming_linear,
+     convert_linear_layer_to_humming_standard,
+@@ -21,6 +25,24 @@ from vllm.utils.import_utils import has_humming
+ 
+ from .Mxfp8LinearKernel import Mxfp8LinearKernel, Mxfp8LinearLayerConfig
+ 
++# Shallower pipelines for the SM121 tiles that spill registers, by block_m.
++_SM121_SPILL_FIXES = {
++    64: {"producer_stage_unroll": 1, "consumer_stage_unroll": 1},
++    192: {"num_stages": 2, "producer_stage_unroll": 1, "consumer_stage_unroll": 1},
++}
++
++
++def _sm121_tuning_config(layer_config, compute_config: str, device) -> str:
++    """Humming's default tuning intervals with `_SM121_SPILL_FIXES` applied."""
++    from vllm.utils.humming import get_heuristics_config
++
++    intervals = copy.deepcopy(
++        get_heuristics_config(layer_config, **json.loads(compute_config), device=device)
++    )
++    for _, _, config in intervals:
++        config.update(_SM121_SPILL_FIXES.get(config["block_shape"][0], {}))
++    return json.dumps(intervals)
++
+ 
+ class HummingMxfp8LinearKernel(Mxfp8LinearKernel):
+     """Humming GEMM Kernel for MXFP8."""
+@@ -74,6 +96,12 @@ class HummingMxfp8LinearKernel(Mxfp8LinearKernel):
+         )
+         self.compute_config = get_humming_linear_compute_config()
+         self.locks = create_humming_locks(layer.weight.device)
++        self.tuning_config = None
++        fix_tiles = envs.VLLM_ML5_HUMMING_MXFP8_TILE_FIX
++        if fix_tiles and current_platform.is_device_capability(121):
++            self.tuning_config = _sm121_tuning_config(
++                self.layer_config, self.compute_config, layer.weight.device
++            )
+ 
+     def apply_weights(
+         self,
+@@ -88,4 +116,5 @@ class HummingMxfp8LinearKernel(Mxfp8LinearKernel):
+             layer_config=self.layer_config,
+             compute_config=self.compute_config,
+             locks=self.locks,
++            tuning_config=self.tuning_config,
+         )
 diff --git a/vllm/model_executor/layers/fused_moe/experts/fused_humming_moe.py b/vllm/model_executor/layers/fused_moe/experts/fused_humming_moe.py
-index e004ad9..15269e5 100644
+index e004ad9..2a79e83 100644
 --- a/vllm/model_executor/layers/fused_moe/experts/fused_humming_moe.py
 +++ b/vllm/model_executor/layers/fused_moe/experts/fused_humming_moe.py
-@@ -1015,13 +1015,40 @@ class HummingIndexedExperts(HummingExpertsBase):
+@@ -2,6 +2,7 @@
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ """Fused MoE utilities for Humming."""
+ 
++import copy
+ import json
+ import math
+ from dataclasses import replace
+@@ -72,6 +73,7 @@ from vllm.model_executor.layers.quantization.utils.quant_utils import (
+ )
+ from vllm.platforms import current_platform
+ from vllm.scalar_type import ScalarType
++from vllm.triton_utils import tl, tldevice, triton
+ from vllm.utils.humming import create_humming_locks
+ from vllm.utils.import_utils import has_humming
+ from vllm.utils.platform_utils import num_compute_units
+@@ -92,6 +94,44 @@ if TYPE_CHECKING:
+ logger = init_logger(__name__)
+ 
+ 
++@triton.jit
++def _clamped_relu2_bf16_kernel(
++    x_ptr: tl.tensor,
++    out_ptr: tl.tensor,
++    num_elements: tl.tensor,
++    limit: tl.tensor,
++    BLOCK_SIZE: tl.constexpr,
++    launch_pdl: tl.constexpr,
++) -> None:
++    offsets = tl.program_id(0).to(tl.int64) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
++    mask = offsets < num_elements
++    if launch_pdl:
++        tl.extra.cuda.gdc_wait()
++        tl.extra.cuda.gdc_launch_dependents()
++    x = tl.load(x_ptr + offsets, mask=mask).to(tl.float32)
++    # Same ops as Humming's CLAMPED_RELU2_NO_MUL expression, so bit-exact.
++    clamped = (limit * tldevice.tanh(tl.div_rn(x, limit))).to(tl.bfloat16)
++    relu = tl.maximum(clamped.to(tl.float32), 0.0)
++    tl.store(out_ptr + offsets, (relu * relu).to(tl.bfloat16), mask=mask)
++
++
++def _clamped_relu2_bf16(x: torch.Tensor, out: torch.Tensor, limit: float) -> None:
++    assert x.is_contiguous() and out.is_contiguous() and x.shape == out.shape
++    num_elements = x.numel()
++    if num_elements == 0:
++        return
++    block_size = 512
++    _clamped_relu2_bf16_kernel[(triton.cdiv(num_elements, block_size),)](
++        x,
++        out,
++        num_elements,
++        limit,
++        BLOCK_SIZE=block_size,
++        launch_pdl=current_platform.is_arch_support_pdl(),
++        num_warps=4,
++    )
++
++
+ def _is_humming_quant_method() -> bool:
+     from vllm.config import get_current_vllm_config_or_none
+ 
+@@ -143,6 +183,59 @@ def get_humming_moe_gemm_type(moe_config: FusedMoEConfig | None = None) -> str:
+     return gemm_type
+ 
+ 
++_ML5_MOE_TUNE_LEVELS = {"1": 1, "stages": 1, "sm121_v1": 1, "tile": 2, "sm121_v2": 2}
++
++
++def _is_ml5_sm121_moe(
++    moe_config: FusedMoEConfig, layer_configs: dict[str, "HummingLayerConfig"]
++) -> bool:
++    w13, w2 = layer_configs["w13"], layer_configs["w2"]
++    return (
++        current_platform.is_device_capability(121)
++        and not envs.VLLM_BATCH_INVARIANT
++        and not moe_config.moe_parallel_config.use_ep
++        and (moe_config.num_experts, moe_config.experts_per_token) == (512, 10)
++        and (w13.shape_n, w13.shape_k, w2.shape_n, w2.shape_k) == (4096, 768, 768, 4096)
++        and all(
++            (c.a_dtype, c.b_dtype, c.weight_scale_group_size, c.num_experts)
++            == (_hm.dtypes.bfloat16, _hm.dtypes.float4e2m1, 32, 512)
++            for c in (w13, w2)
++        )
++    )
++
++
++def _ml5_sm121_tune(
++    configs: list, layer_config: "HummingLayerConfig", level: int
++) -> list:
++    """Retune Humming's SM121 indexed W4A16 MoE intervals for GB10.
++
++    Level 1 deepens each pipeline to the stages Humming's own resource fit
++    allows at the stock CTA residency and replaces >64-row tiles (128x256x64
++    spills at 255 registers) with the preceding interval's tile. Level 2 also
++    uses 64x128 tiles for the <=16-row down projection, doubling its N tiles.
++    """
++    heuristics = _hm.get_heuristics_class()
++    tuned: list = []
++    for lower, upper, config in copy.deepcopy(configs):
++        block_m, block_n, block_k = config["block_shape"]
++        if block_m > 64 and tuned:
++            config = tuned[-1][2]
++        else:
++            candidate = config | {"num_stages": 5}
++            is_decode_tile = block_m <= 16 and (block_n, block_k) == (128, 64)
++            if level >= 2 and layer_config.shape_n == 768 and is_decode_tile:
++                candidate.update(
++                    block_shape=(block_m, 64, 128), warp_shape=(block_m, 64, 32)
++                )
++            fits = heuristics._fit_moe_tile_pipeline(
++                layer_config, candidate, _hm.GemmType.INDEXED, False
++            )
++            if fits and candidate["num_stages"] >= config["num_stages"]:
++                config = candidate
++        tuned.append([lower, upper, config])
++    return tuned
++
++
+ def _humming_fp8_weight_schema(
+     layer: "RoutedExperts", weight: torch.Tensor, weight_scale: torch.Tensor
+ ) -> dict[str, Any]:
+@@ -179,8 +272,9 @@ def _humming_fp8_weight_schema(
+ 
+ 
+ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+-    @staticmethod
++    @classmethod
+     def prepare_mxfp4_weights(
++        cls,
+         layer: torch.nn.Module,
+         w13_weight: torch.Tensor,
+         w2_weight: torch.Tensor,
+@@ -196,6 +290,28 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+             stage_moe_weights_for_humming,
+         )
+ 
++        if (
++            envs.VLLM_ML5_SPARSE_W2
++            and cls is HummingIndexedExperts
++            and current_platform.is_device_capability(121)
++            and not envs.VLLM_BATCH_INVARIANT
++            and layer.moe_config.activation == MoEActivation.CLAMPED_RELU2_NO_MUL
++            and layer.moe_config.experts_per_token == 10
++            and not layer.moe_config.moe_parallel_config.use_ep
++            and w2_bias is None
++            and w2_weight.shape == (512, 768, 2048)
++            and w2_weight_scale.shape == (512, 768, 128)
++            and activation_key is None
++            and not envs.VLLM_HUMMING_INPUT_QUANT_CONFIG
++        ):
++            from vllm.models.mistral.mistral_large5.nvidia.sparse_w2_triton import (
++                SparseW2,
++            )
++
++            # Preserve addresses across weight reloads for captured graphs.
++            if not hasattr(layer, "_ml5_sparse_w2"):
++                layer._ml5_sparse_w2 = SparseW2(w2_weight.device)
++            layer._ml5_sparse_w2.pack(w2_weight, w2_weight_scale)
+         stage_moe_weights_for_humming(
+             layer, w13_weight, w2_weight, w13_weight_scale, w2_weight_scale
+         )
+@@ -269,7 +385,7 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+         self.num_experts = moe_config.num_local_experts
+         self.global_num_experts = moe_config.num_experts
+         self.quant_config = humming_quant_config
+-        self.init_humming_moe()
++        self.init_humming_moe(moe_config)
+ 
+         if self.is_batched():
+             assert max_num_tokens is not None and num_dispatchers is not None
+@@ -281,7 +397,7 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+             num_dispatchers=num_dispatchers,
+         )
+ 
+-    def init_humming_moe(self):
++    def init_humming_moe(self, moe_config: FusedMoEConfig):
+         from vllm.utils.humming import get_heuristics_config
+ 
+         self._init_buffer_layout()
+@@ -303,6 +419,19 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+             use_batch_invariant=envs.VLLM_BATCH_INVARIANT,
+             gemm_type=self.humming_gemm_type(),
+         )
++        level = _ML5_MOE_TUNE_LEVELS.get(envs.VLLM_ML5_HUMMING_MOE_TUNE, 0)
++        if (
++            level
++            and self.humming_gemm_type() == _hm.GemmType.INDEXED
++            and _is_ml5_sm121_moe(moe_config, self.humming_configs)
++        ):
++            self.w13_tuning_config = _ml5_sm121_tune(
++                self.w13_tuning_config, self.humming_configs["w13"], level
++            )
++            self.w2_tuning_config = _ml5_sm121_tune(
++                self.w2_tuning_config, self.humming_configs["w2"], level
++            )
++            logger.info_once("Using ML5 SM121 Humming MoE tuning level %d", level)
+         self.compute_config_str = json.dumps(self.compute_config)
+         self.w13_tuning_config_str = json.dumps(self.w13_tuning_config)
+         self.w2_tuning_config_str = json.dumps(self.w2_tuning_config)
+@@ -393,6 +522,23 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+         if not has_input_processing:
+             # may_process_input would return the inputs unchanged, without scales.
+             return inputs, None, None
++        if (
++            activation == MoEActivation.CLAMPED_RELU2_NO_MUL
++            and envs.VLLM_ML5_FAST_MOE_ACT
++            and not mode.should_quantize
++            and (hadamard_block_size or 1) == 1
++            and scatter_idx is None
++            and num_valid_tokens is None
++            and not self.is_batched()
++            and quanted_input is not None
++            and inputs.dtype == quanted_input.dtype == torch.bfloat16
++        ):
++            # Unquantized activation-only step: one Triton launch, without
++            # Humming's input-processing launch overhead.
++            limit = self.activation_config.activation_clamped_relu2_limit
++            assert limit is not None, "CLAMPED_RELU2_NO_MUL requires a limit"
++            _clamped_relu2_bf16(inputs, quanted_input, limit)
++            return quanted_input, None, None
+ 
+         activation_kwargs = {}
+         if activation is not None:
+@@ -840,6 +986,11 @@ class HummingExpertsBase(mk.FusedMoEExpertsModular):
+ 
+ 
+ class HummingIndexedExperts(HummingExpertsBase):
++    sparse_w2 = None
++
++    def process_weights_after_loading(self, layer: torch.nn.Module) -> None:
++        self.sparse_w2 = getattr(layer, "_ml5_sparse_w2", None)
++
+     def finalize_weight_and_reduce_impl(self) -> mk.TopKWeightAndReduce:
+         return TopKWeightAndReduceNoOP()
+ 
+@@ -1015,23 +1166,38 @@ class HummingIndexedExperts(HummingExpertsBase):
              **moe_kwargs1,
          )
  
@@ -28,32 +574,20 @@ index e004ad9..15269e5 100644
 -            activation=activation,
 -            scatter_idx=scatter_idx,
 -        )
-+        import os
-+
-+        w2_cfg = self.humming_configs["w2"]
 +        if (
-+            activation == MoEActivation.CLAMPED_RELU2_NO_MUL
-+            and not w2_cfg.input_quant_mode.should_quantize
-+            and scatter_idx is None
-+            and getattr(self.quant_config, "w2_hadamard_block_size", None) in (None, 1)
-+            and self.activation_config is not None
-+            and self.activation_config.activation_clamped_relu2_limit is not None
++            self.sparse_w2 is not None
++            and 0 < topk_ids.size(0) <= 16
++            and topk_ids.size(1) == 10
++            and topk_ids.is_contiguous()
++            and expert_map is None
 +            and buffers["gate_up_output"].dtype == torch.bfloat16
-+            and buffers["quanted_down_input"].dtype == torch.bfloat16
-+            and os.environ.get("VLLM_ML5_FAST_MOE_ACT", "1").lower() in ("1", "true")
 +        ):
-+            from vllm.models.mistral.mistral_large5.nvidia.mlp import (
-+                _clamped_relu2_bf16_exact_into,
-+            )
-+
++            # Sparse columns use the original MXFP4 basis, before Hadamard.
++            limit = self.activation_config.activation_clamped_relu2_limit
++            assert limit is not None
 +            inputs = buffers["quanted_down_input"]
-+            _clamped_relu2_bf16_exact_into(
-+                buffers["gate_up_output"],
-+                inputs,
-+                float(self.activation_config.activation_clamped_relu2_limit),
-+            )
-+            input_scale = None
-+            input_scale_2 = None
++            _clamped_relu2_bf16(buffers["gate_up_output"], inputs, limit)
++            self.sparse_w2(inputs, topk_ids, buffers["down_output"])
 +        else:
 +            inputs, input_scale, input_scale_2 = self.process_input(
 +                "w2",
@@ -63,45 +597,243 @@ index e004ad9..15269e5 100644
 +                scatter_idx=scatter_idx,
 +            )
  
-         self.humming_forward(
-             "w2",
+-        self.humming_forward(
+-            "w2",
+-            inputs=inputs,
+-            weight=w2,
+-            input_scale=input_scale,
+-            input_scale_2=input_scale_2,
+-            outputs=buffers["down_output"].view(-1, hidden_states.size(-1)),
+-            **moe_kwargs2,
+-        )
++            self.humming_forward(
++                "w2",
++                inputs=inputs,
++                weight=w2,
++                input_scale=input_scale,
++                input_scale_2=input_scale_2,
++                outputs=buffers["down_output"].view(-1, hidden_states.size(-1)),
++                **moe_kwargs2,
++            )
+ 
+         # expert_map masks any non-local id; num_valid_tokens bounds the
+         # persistent kernel to the real token rows [0, num_recv) so the padding
+diff --git a/vllm/model_executor/layers/fused_moe/router/gate_linear.py b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
+index ffac461..2b41c9c 100644
+--- a/vllm/model_executor/layers/fused_moe/router/gate_linear.py
++++ b/vllm/model_executor/layers/fused_moe/router/gate_linear.py
+@@ -10,6 +10,12 @@ import vllm.envs as envs
+ from vllm.config import get_current_vllm_config_or_none
+ from vllm.logger import init_logger
+ from vllm.model_executor.custom_op import PluggableLayer
++from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
++    is_available as is_ll_bf16_gemm_available,
++)
++from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
++    is_sm12x_supported as is_ll_bf16_sm12x_supported,
++)
+ from vllm.model_executor.layers.linear import (
+     ReplicatedLinear,
+     UnquantizedLinearMethod,
+@@ -90,10 +96,24 @@ class GateLinear(ReplicatedLinear):
+             and not bias
+             and not batch_invariant
+         )
++        can_use_sm12x_bf16 = (
++            not bias
++            and not batch_invariant
++            and input_size % 8 == 0
++            and (params_dtype or torch.get_default_dtype()) == torch.bfloat16
++            and is_ll_bf16_sm12x_supported()
++        )
+ 
+         # If fp32 compute is required and no specialized kernel is available,
+         # store weights in fp32 so the fallback linear path computes in fp32.
+-        if force_fp32_compute and not can_use_specialized_kernels:
++        if force_fp32_compute and not (
++            can_use_specialized_kernels
++            or (
++                can_use_sm12x_bf16
++                and out_dtype == torch.float32
++                and quant_config is None
++            )
++        ):
+             params_dtype = torch.float32
+ 
+         super().__init__(
+@@ -148,8 +168,7 @@ class GateLinear(ReplicatedLinear):
+         # bf16->fp32 copy kernel that otherwise runs before grouped_topk. This is
+         # the plain cuBLAS (CUDA) / hipBLASLt (ROCm) out_dtype epilogue, so it
+         # applies on any CUDA-alike device (no bias, since torch.mm has no bias
+-        # term). The specialized-kernel gate above excludes family-120 Blackwell
+-        # (GB10 / DGX Spark), which this tier still covers. See #49921.
++        # term). See #49921.
+         self._router_gemm_no_bias = self.is_unquantized and not bias
+         self._router_gemm_cublas_capable = (
+             (current_platform.is_cuda() or current_platform.is_rocm())
+@@ -194,21 +213,21 @@ class GateLinear(ReplicatedLinear):
+         # SM90+ required because:
+         # 1. PDL support. Both dot-product and split-K kernels.
+         # 2. Thread Block Clusters. Split-K kernel for cross-CTA reduction.
+-        self.allow_ll_bf16_gemm = False
++        self._ll_bf16_router_capable = (
++            self.is_unquantized
++            and self.weight.dtype == torch.bfloat16
++            and (can_use_specialized_kernels or can_use_sm12x_bf16)
++            and is_ll_bf16_gemm_available()
++        )
++        self.allow_ll_bf16_gemm = (
++            self._ll_bf16_router_capable and self.out_dtype == torch.float32
++        )
+         self.allow_ll_fp32w_gemm = False
+         if can_use_specialized_kernels:
+-            from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
+-                is_available as is_ll_bf16_gemm_available,
+-            )
+             from vllm.model_executor.kernels.linear.cute_dsl.ll_fp32w import (
+                 is_available as is_ll_fp32w_gemm_available,
+             )
+ 
+-            self.allow_ll_bf16_gemm = (
+-                is_ll_bf16_gemm_available()
+-                and self.weight.dtype == torch.bfloat16
+-                and self.out_dtype == torch.float32
+-            )
+             self.allow_ll_fp32w_gemm = (
+                 is_ll_fp32w_gemm_available()
+                 and self.weight.dtype == torch.float32
+@@ -274,19 +293,14 @@ class GateLinear(ReplicatedLinear):
+             self._rocm_bf16x3_weight_eligible and out_dtype == torch.float32
+         )
+ 
++        self.allow_ll_bf16_gemm = (
++            self._ll_bf16_router_capable and out_dtype == torch.float32
++        )
+         if self.allow_specialized_router_gemm:
+-            from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
+-                is_available as is_ll_bf16_gemm_available,
+-            )
+             from vllm.model_executor.kernels.linear.cute_dsl.ll_fp32w import (
+                 is_available as is_ll_fp32w_gemm_available,
+             )
+ 
+-            self.allow_ll_bf16_gemm = (
+-                is_ll_bf16_gemm_available()
+-                and self.weight.dtype == torch.bfloat16
+-                and out_dtype == torch.float32
+-            )
+             self.allow_ll_fp32w_gemm = (
+                 is_ll_fp32w_gemm_available()
+                 and self.weight.dtype == torch.float32
+@@ -304,16 +318,10 @@ class GateLinear(ReplicatedLinear):
+     ) -> torch.Tensor | tuple[torch.Tensor, Parameter | None]:
+         # Tier 1: cuteDSL ll_bf16_gemm (SM90+, bf16 in, fp32 out,
+         # any dims w/ K divisible by 8)
+-        if (
+-            self.allow_ll_bf16_gemm
+-            and x.shape[0] <= self.LL_BF16_MAX_TOKENS
+-            and x.dtype == torch.bfloat16
+-        ):
+-            from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
+-                ll_bf16_gemm,
++        if self.allow_ll_bf16_gemm and x.ndim == 2 and x.dtype == torch.bfloat16:
++            output = torch.ops.vllm.ll_bf16_router_gemm_dispatch(
++                x, self.weight, self.LL_BF16_MAX_TOKENS
+             )
+-
+-            output = ll_bf16_gemm(x, self.weight)
+             return self._return(output)
+ 
+         # Tier 5: ROCm bf16x3 router GEMM. Checked before tier 2 because both
+@@ -542,6 +550,30 @@ direct_register_custom_op(
+ )
+ 
+ 
++def ll_bf16_router_gemm_dispatch_impl(
++    x: torch.Tensor, weight: torch.Tensor, max_tokens: int
++) -> torch.Tensor:
++    # Keep the token-count dispatch out of the compiled model graph.
++    if 0 < x.shape[0] <= max_tokens and x.is_contiguous():
++        from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import ll_bf16_gemm
++
++        return ll_bf16_gemm(x, weight)
++    return torch.mm(x, weight.T, out_dtype=torch.float32)
++
++
++def ll_bf16_router_gemm_dispatch_fake(
++    x: torch.Tensor, weight: torch.Tensor, max_tokens: int
++) -> torch.Tensor:
++    return x.new_empty((x.shape[0], weight.shape[0]), dtype=torch.float32)
++
++
++direct_register_custom_op(
++    op_name="ll_bf16_router_gemm_dispatch",
++    op_func=ll_bf16_router_gemm_dispatch_impl,
++    fake_impl=ll_bf16_router_gemm_dispatch_fake,
++)
++
++
+ def fp32_router_gemm_dispatch_impl(
+     x: torch.Tensor,
+     weight: torch.Tensor,
 diff --git a/vllm/model_executor/layers/logits_processor.py b/vllm/model_executor/layers/logits_processor.py
-index 4be952a..fb8d7a4 100644
+index 4be952a..eeb4b14 100644
 --- a/vllm/model_executor/layers/logits_processor.py
 +++ b/vllm/model_executor/layers/logits_processor.py
-@@ -144,6 +144,15 @@ class LogitsProcessor(PluggableLayer):
-         embedding_bias: torch.Tensor | None,
-     ) -> torch.Tensor:
-         """Project hidden states through the lm_head, honoring head_dtype."""
-+        mxfp8_head = getattr(lm_head, "_mxfp8_head", None)
-+        if mxfp8_head is not None:
-+            # ML5 VLLM_ML5_MXFP8_LM_HEAD: MXFP8 GEMM (BF16 out), upcast to head_dtype.
-+            logits, _ = mxfp8_head[0](hidden_states)
-+            if embedding_bias is not None:
-+                logits = logits + embedding_bias
-+            if self.head_dtype is not None and logits.dtype != self.head_dtype:
-+                logits = logits.to(self.head_dtype)
-+            return logits
-         if self.head_dtype is None or self.head_dtype == hidden_states.dtype:
-             return lm_head.quant_method.apply(
-                 lm_head, hidden_states, bias=embedding_bias
+@@ -151,14 +151,15 @@ class LogitsProcessor(PluggableLayer):
+ 
+         # A quant config that excludes lm_head hands out UnquantizedLinearMethod
+         # rather than UnquantizedEmbeddingMethod, so accept both: either way the
+-        # weight is plain and `lm_head.weight` can be cast directly.
++        # weight is plain and `lm_head.weight` can be cast directly. A quantized
++        # lm_head runs in the model dtype and its logits are upcast.
+         if not isinstance(
+             lm_head.quant_method, (UnquantizedEmbeddingMethod, UnquantizedLinearMethod)
+         ):
+-            raise ValueError(
+-                "A head_dtype different from the model dtype is only "
+-                "supported for an unquantized lm_head."
++            logits = lm_head.quant_method.apply(
++                lm_head, hidden_states, bias=embedding_bias
+             )
++            return logits.to(self.head_dtype)
+         if (
+             self.head_dtype == torch.float32
+             and (current_platform.is_cuda_alike() or current_platform.is_xpu())
 diff --git a/vllm/model_executor/layers/quantization/online/int4.py b/vllm/model_executor/layers/quantization/online/int4.py
-index 8afdb4b..2f32724 100644
+index 8afdb4b..4b8c795 100644
 --- a/vllm/model_executor/layers/quantization/online/int4.py
 +++ b/vllm/model_executor/layers/quantization/online/int4.py
-@@ -59,6 +59,11 @@ _PACK_FACTOR = 8
+@@ -42,6 +42,7 @@ from vllm.model_executor.layers.quantization.online.moe_base import (
+     OnlineMoEMethodBase,
+ )
+ from vllm.model_executor.layers.quantization.utils.quant_utils import (
++    kInt4Static16Asym,
+     kInt4Static32,
+     kInt4Static32Asym,
+     pack_quantized_values_into_int32,
+@@ -57,10 +58,12 @@ _PACK_FACTOR = 8
+ # Experts are quantized in chunks of about this many values, which bounds the
+ # staging when a full-precision layer is quantized at once.
  _MOE_QUANT_CHUNK_VALUES = 1 << 27
++# Range shrink factors tried per group by MSE-clipped asymmetric quantization.
++_MSE_CLIP_SHRINKS = (0.96, 0.92, 0.88, 0.84, 0.80, 0.76)
  
  
-+def _int4_mse_clip_enabled() -> bool:
-+    import os
-+    return os.environ.get("VLLM_ML5_INT4_MSE_CLIP", "1").lower() in ("1", "true")
-+
-+
  def quantize_int4_per_group_asym(
-     weight: torch.Tensor, group_size: int
+-    weight: torch.Tensor, group_size: int
++    weight: torch.Tensor, group_size: int, mse_clip: bool = False
  ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-@@ -73,19 +78,49 @@ def quantize_int4_per_group_asym(
+     """Asymmetric uint4 quantization of the rows of `weight` [N, K].
+ 
+@@ -68,29 +71,51 @@ def quantize_int4_per_group_asym(
+     weight dtype and the zero points [N, K // group_size] uint8, such that
+     `(codes - zero_point) * scale` approximates `weight`. Each group's
+     range is widened to include 0, so the zero point always fits in uint4.
++    With `mse_clip`, each group's range is also shrunk by the factor in
++    `_MSE_CLIP_SHRINKS` that minimizes its squared quantization error.
+     """
+     n, k = weight.shape
      groups = weight.float().view(n, k // group_size, group_size)
      w_min = groups.amin(dim=-1).clamp(max=0)
      w_max = groups.amax(dim=-1).clamp(min=0)
@@ -116,538 +848,1994 @@ index 8afdb4b..2f32724 100644
 -    zero_point = (-w_min / scale_f).round().clamp(0, _UINT4_MAX)
 -    codes = ((groups / scale_f.unsqueeze(-1)).round() + zero_point.unsqueeze(-1)).clamp(
 -        0, _UINT4_MAX
+-    )
 +    tiny = torch.finfo(weight.dtype).tiny
-+    if not _int4_mse_clip_enabled():
-+        scale = ((w_max - w_min) / _UINT4_MAX).clamp(min=tiny).to(weight.dtype)
++
++    def quantize(shrink: float) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
++        # Round against the stored scale, so the codes match what the kernel
++        # dequantizes.
++        scale = ((w_max - w_min) * shrink / _UINT4_MAX).clamp(min=tiny)
++        scale = scale.to(weight.dtype)
 +        scale_f = scale.float()
-+        zero_point = (-w_min / scale_f).round().clamp(0, _UINT4_MAX)
++        zero_point = (-w_min * shrink / scale_f).round().clamp(0, _UINT4_MAX)
 +        codes = (
 +            (groups / scale_f.unsqueeze(-1)).round() + zero_point.unsqueeze(-1)
 +        ).clamp(0, _UINT4_MAX)
-+        return codes.to(torch.uint8).view(n, k), scale, zero_point.to(torch.uint8)
++        return codes, scale, zero_point
 +
-+    # MSE-optimal per-group range shrinking: slashes outlier-driven KL at zero runtime cost.
-+    best_err = None
-+    best_scale = None
-+    best_zp = None
-+    best_codes = None
-+    for shrink in (1.0, 0.96, 0.92, 0.88, 0.84, 0.80, 0.76):
-+        lo = w_min * shrink
-+        hi = w_max * shrink
-+        scale = ((hi - lo) / _UINT4_MAX).clamp(min=tiny).to(weight.dtype)
-+        scale_f = scale.float()
-+        zp = (-lo / scale_f).round().clamp(0, _UINT4_MAX)
-+        codes = ((groups / scale_f.unsqueeze(-1)).round() + zp.unsqueeze(-1)).clamp(
-+            0, _UINT4_MAX
-+        )
-+        deq = (codes - zp.unsqueeze(-1)) * scale_f.unsqueeze(-1)
-+        err = (groups - deq).square().sum(dim=-1)
-+        if best_err is None:
-+            best_err = err
-+            best_scale = scale
-+            best_zp = zp
-+            best_codes = codes
-+        else:
-+            better = err < best_err
-+            best_err = torch.where(better, err, best_err)
-+            best_scale = torch.where(better, scale, best_scale)
-+            best_zp = torch.where(better, zp, best_zp)
-+            best_codes = torch.where(better.unsqueeze(-1), codes, best_codes)
-+    assert best_codes is not None and best_scale is not None and best_zp is not None
-+    return (
-+        best_codes.to(torch.uint8).view(n, k),
-+        best_scale,
-+        best_zp.to(torch.uint8),
-     )
--    return codes.to(torch.uint8).view(n, k), scale, zero_point.to(torch.uint8)
++    def error(codes, scale, zero_point) -> torch.Tensor:
++        dequant = (codes - zero_point.unsqueeze(-1)) * scale.float().unsqueeze(-1)
++        return (dequant - groups).square().sum(dim=-1)
++
++    codes, scale, zero_point = quantize(1.0)
++    if mse_clip:
++        best = error(codes, scale, zero_point)
++        for shrink in _MSE_CLIP_SHRINKS:
++            c, s, z = quantize(shrink)
++            e = error(c, s, z)
++            better = e < best
++            best = torch.where(better, e, best)
++            codes = torch.where(better.unsqueeze(-1), c, codes)
++            scale = torch.where(better, s, scale)
++            zero_point = torch.where(better, z, zero_point)
+     return codes.to(torch.uint8).view(n, k), scale, zero_point.to(torch.uint8)
  
  
  @torch.no_grad()
-@@ -181,6 +216,14 @@ class Int4PerGroup32AsymLMHeadMethod(OnlineLMHeadMethodBase):
-         return quantize_int4_to_mp_layout(weight, self.group_size)
+ def quantize_int4_to_mp_layout(
+-    weight: torch.Tensor, group_size: int, chunk_rows: int = 8192
++    weight: torch.Tensor,
++    group_size: int,
++    chunk_rows: int = 8192,
++    mse_clip: bool = False,
+ ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+     """Quantize `weight` [N, K] into the `MPLinearKernel` uint4 layout.
  
+@@ -109,7 +134,7 @@ def quantize_int4_to_mp_layout(
+     for start in range(0, n, chunk_rows):
+         rows = slice(start, start + chunk_rows)
+         codes, scales[rows], zero_points[rows] = quantize_int4_per_group_asym(
+-            weight[rows], group_size
++            weight[rows], group_size, mse_clip
+         )
+         packed[rows] = pack_quantized_values_into_int32(
+             codes.to(torch.int32), scalar_types.uint4, packed_dim=1
+@@ -175,10 +200,26 @@ class Int4PerGroup32AsymLMHeadMethod(OnlineLMHeadMethodBase):
+     n_align = _PACK_FACTOR
+     k_align = group_size
  
++    def __init__(self, mse_clip: bool = False):
++        super().__init__()
++        self.mse_clip = mse_clip
++
+     def quantize(
+         self, weight: torch.Tensor
+     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+-        return quantize_int4_to_mp_layout(weight, self.group_size)
++        return quantize_int4_to_mp_layout(
++            weight, self.group_size, mse_clip=self.mse_clip
++        )
++
++
 +class Int4PerGroup16AsymLMHeadMethod(Int4PerGroup32AsymLMHeadMethod):
-+    """Weight-only asymmetric uint4 linear method, group size 16."""
++    """Weight-only asymmetric uint4 linear method, one scale and zero point per
++    16 input channels."""
 +
 +    scheme = "int4_per_group_16_asym"
++    weight_quant_key = kInt4Static16Asym
 +    group_size = 16
-+    k_align = 16
-+
-+
++    k_align = group_size
+ 
+ 
  class Int4PerGroup32OnlineMoEMethod(OnlineMoEMethodBase):
-     """Online weight-only symmetric int4 MoE, one scale per 32 input channels,
-     on the WNA16 MoE oracle."""
+diff --git a/vllm/model_executor/layers/quantization/utils/humming/linear.py b/vllm/model_executor/layers/quantization/utils/humming/linear.py
+index 91727c1..16c5ca1 100644
+--- a/vllm/model_executor/layers/quantization/utils/humming/linear.py
++++ b/vllm/model_executor/layers/quantization/utils/humming/linear.py
+@@ -239,6 +239,7 @@ def apply_humming_linear(
+     layer_config: "LayerConfig",
+     compute_config: str,
+     locks: torch.Tensor,
++    tuning_config: str | None = None,
+ ) -> torch.Tensor:
+     from vllm.utils.humming import humming_forward
+ 
+@@ -261,5 +262,6 @@ def apply_humming_linear(
+         hadamard_block_size=layer.weight_schema.hadamard_block_size,
+         locks=locks,
+         compute_config=compute_config,
++        tuning_config=tuning_config,
+     )
+     return output.view(*x.shape[:-1], output.size(-1))
+diff --git a/vllm/model_executor/layers/quantization/utils/humming/priority.py b/vllm/model_executor/layers/quantization/utils/humming/priority.py
+index 4a1452c..d2f291c 100644
+--- a/vllm/model_executor/layers/quantization/utils/humming/priority.py
++++ b/vllm/model_executor/layers/quantization/utils/humming/priority.py
+@@ -8,7 +8,7 @@ from typing import TypeVar
+ _KernelT = TypeVar("_KernelT", bound=type | Enum)
+ 
+ # Compute capabilities where Humming outranks Marlin.
+-_HUMMING_PREFERRED_CAPABILITIES = frozenset({90})
++_HUMMING_PREFERRED_CAPABILITIES = frozenset({90, 120, 121})
+ 
+ 
+ def prefers_humming(compute_capability: int | None = None) -> bool:
+diff --git a/vllm/model_executor/layers/quantization/utils/quant_utils.py b/vllm/model_executor/layers/quantization/utils/quant_utils.py
+index 49320fe..f8b8dd4 100644
+--- a/vllm/model_executor/layers/quantization/utils/quant_utils.py
++++ b/vllm/model_executor/layers/quantization/utils/quant_utils.py
+@@ -304,6 +304,10 @@ kInt4StaticAsym = QuantKey(
+ kInt4Static32Asym = QuantKey(
+     scalar_types.uint4, scale=kInt4Static32GroupScale, symmetric=False
+ )
++kInt4Static16GroupScale = ScaleDesc(torch.float16, True, GroupShape(1, 16))
++kInt4Static16Asym = QuantKey(
++    scalar_types.uint4, scale=kInt4Static16GroupScale, symmetric=False
++)
+ 
+ kInt8StaticChannelSym = QuantKey(torch.int8, kStaticChannelScale, symmetric=True)
+ kInt8DynamicTokenSym = QuantKey(torch.int8, kDynamicTokenScale, symmetric=True)
+diff --git a/vllm/model_executor/model_loader/default_loader.py b/vllm/model_executor/model_loader/default_loader.py
+index 04d9403..9bf1ac6 100644
+--- a/vllm/model_executor/model_loader/default_loader.py
++++ b/vllm/model_executor/model_loader/default_loader.py
+@@ -13,6 +13,7 @@ import torch
+ from torch import nn
+ from transformers.utils import SAFE_WEIGHTS_INDEX_NAME
+ 
++from vllm import envs
+ from vllm.config import ModelConfig, get_current_vllm_config_or_none
+ from vllm.config.load import LoadConfig
+ from vllm.logger import init_logger
+@@ -577,6 +578,11 @@ class DefaultModelLoader(BaseModelLoader):
+ 
+         loaded_weights = model.load_weights(self.get_all_weights(model_config, model))
+ 
++        if envs.VLLM_ML5_DROP_WEIGHT_PAGECACHE:
++            from .ml5_io import drop_pages
++
++            drop_pages(glob.glob(os.path.join(model_config.model, "*.safetensors")))
++
+         self.counter_after_loading_weights = time.perf_counter()
+         logger.info_once(
+             "Loading weights took %.2f seconds",
+diff --git a/vllm/model_executor/model_loader/ml5_io.py b/vllm/model_executor/model_loader/ml5_io.py
+new file mode 100644
+index 0000000..6cc3f84
+--- /dev/null
++++ b/vllm/model_executor/model_loader/ml5_io.py
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import os
++from collections.abc import Iterable
++
++
++def drop_pages(paths: Iterable[str]) -> None:
++    """Advise the OS kernel to evict loaded weight shards from page cache."""
++    if not hasattr(os, "posix_fadvise"):
++        return
++    for path in paths:
++        if not os.path.isfile(path):
++            continue
++        try:
++            with open(path, "rb") as f:
++                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
++        except OSError:
++            continue
+diff --git a/vllm/model_executor/warmup/kernel_warmup.py b/vllm/model_executor/warmup/kernel_warmup.py
+index d94c100..d370845 100644
+--- a/vllm/model_executor/warmup/kernel_warmup.py
++++ b/vllm/model_executor/warmup/kernel_warmup.py
+@@ -63,7 +63,7 @@ if TYPE_CHECKING:
+ 
+ logger = init_logger(__name__)
+ 
+-_LL_BF16_WARMUP_M_RANGE = range(1, 17)
++_LL_BF16_WARMUP_M_RANGE = range(2, 17)
+ 
+ 
+ @contextmanager
+@@ -149,6 +149,7 @@ def _warmup_ll_bf16_router_gemm(model: torch.nn.Module) -> None:
+         is_available as is_ll_bf16_gemm_available,
+     )
+     from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
++        ll_bf16_gemm_c1_pdl_kernel,
+         ll_bf16_gemm_kernel,
+     )
+ 
+@@ -163,6 +164,7 @@ def _warmup_ll_bf16_router_gemm(model: torch.nn.Module) -> None:
+         return
+ 
+     logger.info_once("Warming up ll_bf16 router GEMM kernels for shapes: %s.", shapes)
++    ll_bf16_gemm_c1_pdl_kernel.warmup(shapes=shapes, m_values=(1,))
+     ll_bf16_gemm_kernel.warmup(
+         shapes=shapes,
+         m_values=_LL_BF16_WARMUP_M_RANGE,
 diff --git a/vllm/models/mistral/mistral_large5/nvidia/fp8_scales.py b/vllm/models/mistral/mistral_large5/nvidia/fp8_scales.py
-index 8b1ac66..fbee460 100644
+index 8b1ac66..6ac6bae 100644
 --- a/vllm/models/mistral/mistral_large5/nvidia/fp8_scales.py
 +++ b/vllm/models/mistral/mistral_large5/nvidia/fp8_scales.py
-@@ -9,6 +9,7 @@ checkpoint's safetensors headers once during config verification and appends
- unscaled modules to `ModelOptMxFp8Config.exclude_modules`.
- """
+@@ -11,6 +11,7 @@ unscaled modules to `ModelOptMxFp8Config.exclude_modules`.
  
-+import os
  from pathlib import Path
  
++import vllm.envs as envs
  from vllm.config import ModelConfig, VllmConfig
-@@ -28,6 +29,63 @@ _LATENT_PROJECTIONS = ("routed_expert_down_proj", "routed_expert_up_proj")
+ from vllm.logger import init_logger
+ from vllm.model_executor.layers.quantization.base_config import QuantizationConfig
+@@ -28,6 +29,16 @@ _LATENT_PROJECTIONS = ("routed_expert_down_proj", "routed_expert_up_proj")
  _LOAD_FORMATS_WITHOUT_CHECKPOINT = ("sharded_state", "runai_streamer_sharded")
  
  
-+def online_mxfp8_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_ONLINE_MXFP8=1): quantize the trunk's unscaled BF16
-+    DeltaNet and latent-MoE projections to MXFP8 at load time, with the same
-+    power-of-two block scales (2^ceil(log2(amax / 448))) the checkpoint uses for
-+    its scaled layers. Halves the bytes those layers read per decoded token."""
-+    return os.environ.get("VLLM_ML5_ONLINE_MXFP8", "0").lower() in ("1", "true")
-+
-+
-+def mxfp8_lm_head_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_MXFP8_LM_HEAD=1, TP=1): also serve the BF16 lm_head through
-+    an MXFP8 GEMM (logits come out in BF16, then upcast to the FP32 head dtype).
-+    The MTP drafter shares the lm_head module, so it gets the MXFP8 head too."""
-+    return os.environ.get("VLLM_ML5_MXFP8_LM_HEAD", "0").lower() in ("1", "true")
-+
-+
-+def online_nvfp4_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_ONLINE_NVFP4=1): quantize language-model trunk linears
-+    (and MTP linears) online at load time to NVFP4 W4A16."""
-+    return os.environ.get("VLLM_ML5_ONLINE_NVFP4", "0").lower() in ("1", "true")
-+
-+
-+def nvfp4_lm_head_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_NVFP4_LM_HEAD=1, TP=1): serve lm_head via online NVFP4 W4A16."""
-+    return os.environ.get("VLLM_ML5_NVFP4_LM_HEAD", "0").lower() in ("1", "true")
-+
-+
-+def nvfp4_keep_attn() -> bool:
-+    """Opt-in (VLLM_ML5_NVFP4_KEEP_ATTN=1): keep SparseMQA qkv_proj/o_proj in MXFP8."""
-+    return (
-+        os.environ.get("VLLM_ML5_NVFP4_KEEP_ATTN", "0").lower() in ("1", "true")
-+        or os.environ.get("VLLM_ML5_KEEP_ATTN", "0").lower() in ("1", "true")
-+    )
-+
-+
-+def nvfp4_keep_latent() -> bool:
-+    """Opt-in: keep routed latent down/up in MXFP8."""
-+    return (
-+        os.environ.get("VLLM_ML5_NVFP4_KEEP_LATENT", "0").lower() in ("1", "true")
-+        or os.environ.get("VLLM_ML5_KEEP_LATENT", "0").lower() in ("1", "true")
-+    )
-+
-+
-+def online_int4_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_ONLINE_INT4=1): quantize trunk linears online to INT4 asym W4A16."""
-+    return os.environ.get("VLLM_ML5_ONLINE_INT4", "0").lower() in ("1", "true")
-+
-+
-+def int4_lm_head_enabled() -> bool:
-+    """Opt-in (VLLM_ML5_INT4_LM_HEAD=1, TP=1): serve lm_head via online INT4 asym W4A16."""
-+    return os.environ.get("VLLM_ML5_INT4_LM_HEAD", "0").lower() in ("1", "true")
-+
-+
-+def int4_group_size() -> int:
-+    """Group size for online INT4 asym (32 or 16)."""
-+    return int(os.environ.get("VLLM_ML5_INT4_GROUP_SIZE", "32"))
++def _online_mxfp8_enabled() -> bool:
++    """VLLM_ML5_ONLINE_MXFP8, unless VLLM_ML5_ONLINE_INT4 takes precedence."""
++    if envs.VLLM_ML5_ONLINE_MXFP8 and envs.VLLM_ML5_ONLINE_INT4:
++        logger.warning_once(
++            "VLLM_ML5_ONLINE_INT4 takes precedence over VLLM_ML5_ONLINE_MXFP8."
++        )
++        return False
++    return envs.VLLM_ML5_ONLINE_MXFP8
 +
 +
  def _is_mxfp8_hf_quant_dict(qcfg: object) -> bool:
      if not isinstance(qcfg, dict):
          return False
-@@ -126,6 +184,8 @@ def exclude_ml5_draft_latent_projections_without_fp8_scales(
+@@ -68,6 +79,11 @@ def exclude_ml5_modules_without_fp8_scales(vllm_config: VllmConfig) -> None:
+     if not (has_built_mxfp8 or has_hf_mxfp8):
+         return
+ 
++    if _online_mxfp8_enabled():
++        if vllm_config.parallel_config.tensor_parallel_size != 1:
++            raise ValueError("VLLM_ML5_ONLINE_MXFP8 requires TP=1")
++        return
++
+     load_format = vllm_config.load_config.load_format
+     if (
+         getattr(text_config, "hybrid_layer_pattern", None) is None
+@@ -126,7 +142,7 @@ def exclude_ml5_draft_latent_projections_without_fp8_scales(
          quant_config, MistralBf16Mxfp4Mxfp8RoutedExpertsConfig
      ):
          return
-+    if online_mxfp8_enabled() or online_nvfp4_enabled() or online_int4_enabled():
-+        return
-     if load_format in _LOAD_FORMATS_WITHOUT_CHECKPOINT:
+-    if load_format in _LOAD_FORMATS_WITHOUT_CHECKPOINT:
++    if _online_mxfp8_enabled() or load_format in _LOAD_FORMATS_WITHOUT_CHECKPOINT:
          return
      hf_config = draft_model_config.hf_config
-@@ -161,6 +221,25 @@ def _modules_without_fp8_scales(
- ) -> list[str]:
-     """Return ModelOpt `exclude_modules` patterns for unscaled ML5 modules."""
-     modules: list[str] = []
-+    if online_int4_enabled():
-+        logger.info(
-+            "VLLM_ML5_ONLINE_INT4=1 (g%d): loading unscaled DeltaNet and latent-MoE "
-+            "projections as online INT4 asym W4A16 instead of serving them in BF16",
-+            int4_group_size(),
-+        )
-+        return modules
-+    if online_nvfp4_enabled():
-+        logger.info(
-+            "VLLM_ML5_ONLINE_NVFP4=1: loading unscaled DeltaNet and latent-MoE "
-+            "projections as online NVFP4 W4A16 instead of serving them in BF16"
-+        )
-+        return modules
-+    if online_mxfp8_enabled():
-+        logger.info(
-+            "VLLM_ML5_ONLINE_MXFP8=1: quantizing unscaled DeltaNet and latent-MoE "
-+            "projections to MXFP8 at load time instead of serving them in BF16"
-+        )
-+        return modules
-     if not _has_fp8_weight_scales(tensor_names, _DELTA_NET_PROJECTIONS):
-         modules.extend(
-             f"{layer_prefix}.{i}.self_attn.*"
-diff --git a/vllm/models/mistral/mistral_large5/nvidia/mlp.py b/vllm/models/mistral/mistral_large5/nvidia/mlp.py
-index dfa06b1..5286058 100644
---- a/vllm/models/mistral/mistral_large5/nvidia/mlp.py
-+++ b/vllm/models/mistral/mistral_large5/nvidia/mlp.py
-@@ -69,6 +69,47 @@ direct_register_custom_op(
+     text_config = getattr(hf_config, "text_config", hf_config)
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/gdp.py b/vllm/models/mistral/mistral_large5/nvidia/gdp.py
+index da61d1d..87fa984 100644
+--- a/vllm/models/mistral/mistral_large5/nvidia/gdp.py
++++ b/vllm/models/mistral/mistral_large5/nvidia/gdp.py
+@@ -27,6 +27,9 @@ from vllm.lora.layers import BaseLayerWithLoRA
+ from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
+     is_available as is_ll_bf16_gemm_available,
  )
++from vllm.model_executor.kernels.linear.cute_dsl.ll_bf16 import (
++    is_sm12x_supported as is_ll_bf16_sm12x_supported,
++)
+ from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
+ from vllm.model_executor.layers.layernorm import RMSNormGated
+ from vllm.model_executor.layers.linear import (
+@@ -55,15 +58,29 @@ from vllm.models.mistral.mistral_large5.nvidia.gdp_decode_prep import (
+     MAX_NUM_LOGITS,
+     gdn_decode_prep,
+ )
++from vllm.models.mistral.mistral_large5.nvidia.gdp_decode_triton import (
++    try_gdp_decode_triton,
++)
+ from vllm.models.mistral.mistral_large5.nvidia.gdp_log_decay import (
+     bounded_log_decay,
+ )
++from vllm.models.mistral.mistral_large5.nvidia.gdp_prefill_conv_pack import (
++    conv_pack_prefill,
++)
++from vllm.models.mistral.mistral_large5.nvidia.gdp_prefill_prep import (
++    pack_prefill_qk,
++    pack_prefill_qkv,
++)
+ from vllm.models.mistral.mistral_large5.nvidia.sp_residual import call_row_parallel
+ from vllm.platforms import current_platform
+ from vllm.third_party.flash_linear_attention.ops import (
+     chunk_gated_delta_rule,
+     fused_recurrent_gated_delta_rule,
+ )
++from vllm.third_party.flash_linear_attention.ops.index import (
++    prepare_chunk_indices,
++    prepare_chunk_offsets,
++)
+ from vllm.third_party.flash_linear_attention.ops.layernorm_guard import (
+     _LAYER_NORM_FWD_KERNEL,
+ )
+@@ -125,36 +142,69 @@ def _expand_householder_updates(
+     v: torch.Tensor,
+     g: torch.Tensor,
+     beta: torch.Tensor,
++    packed_qk: tuple[torch.Tensor, torch.Tensor]
++    | tuple[torch.Tensor, torch.Tensor, torch.Tensor]
++    | None = None,
++    *,
++    compact_q: bool = False,
+ ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+     """Lay out each token's Householder updates as consecutive steps of the gated
+     delta rule, in the kernels' [1, steps, heads, dim] layout.
+ 
+     Only the first step applies the token's decay: the others get a zero
+     log-decay, which is what the native model's -inf decay logits become after
+-    softplus. Only the last step reads the state with q.
++    softplus. Only the last step reads the state with q. With `compact_q`,
++    queries have one row per token. Packed inputs replace q, k and optionally v.
+     """
+     num_tokens, _, num_householder, _ = k.shape
+-    expanded_q = q.new_zeros(num_tokens, num_householder, *q.shape[1:])
+-    expanded_q[:, -1] = q
++    if packed_qk is None:
++        if compact_q:
++            prefill_q = q.unsqueeze(0)
++        else:
++            expanded_q = q.new_zeros(num_tokens, num_householder, *q.shape[1:])
++            expanded_q[:, -1] = q
++            prefill_q = expanded_q.flatten(0, 1).unsqueeze(0)
++        packed_qk = (
++            prefill_q,
++            k.transpose(1, 2).flatten(0, 1).unsqueeze(0),
++        )
++    packed_v = (
++        packed_qk[2]
++        if len(packed_qk) == 3
++        else v.transpose(1, 2).flatten(0, 1).unsqueeze(0)
++    )
+     expanded_g = g.new_zeros(num_tokens, num_householder, g.shape[1])
+     expanded_g[:, 0] = g
+     return (
+-        expanded_q.flatten(0, 1).unsqueeze(0),
+-        k.transpose(1, 2).flatten(0, 1).unsqueeze(0),
+-        v.transpose(1, 2).flatten(0, 1).unsqueeze(0),
++        packed_qk[0],
++        packed_qk[1],
++        packed_v,
+         expanded_g.flatten(0, 1).unsqueeze(0),
+         beta.transpose(1, 2).flatten(0, 1).unsqueeze(0),
+     )
  
  
-+@triton.jit
-+def _clamped_relu2_bf16_exact_kernel(
-+    x_ptr: tl.tensor,
-+    out_ptr: tl.tensor,
-+    num_elements: tl.tensor,
-+    clamp_scale: tl.tensor,
-+    inv_clamp_scale: tl.tensor,
-+    BLOCK_SIZE: tl.constexpr,
-+    launch_pdl: tl.constexpr,
-+) -> None:
-+    offsets = tl.program_id(0).to(tl.int64) * BLOCK_SIZE + tl.arange(0, BLOCK_SIZE)
-+    mask = offsets < num_elements
-+    if launch_pdl:
-+        tl.extra.cuda.gdc_wait()
-+        tl.extra.cuda.gdc_launch_dependents()
-+    x = tl.load(x_ptr + offsets, mask=mask).to(tl.float32)
-+    clamped = (clamp_scale * tldevice.tanh(x * inv_clamp_scale)).to(tl.bfloat16).to(tl.float32)
-+    relu = tl.maximum(0.0, clamped, tl.PropagateNan.ALL)
-+    tl.store(out_ptr + offsets, (relu * relu).to(tl.bfloat16), mask=mask)
+ @tensor_cache
+-def _householder_step_offsets(
+-    cu_seqlens: torch.Tensor, num_householder: int
+-) -> torch.Tensor:
+-    """Step offsets of the sequences once their tokens are expanded into
+-    num_householder steps.
+-    """
+-    return cu_seqlens * num_householder
++def _householder_chunk_metadata(
++    cu_seqlens: torch.Tensor,
++    num_householder: int,
++    cu_seqlens_cpu: torch.Tensor | None,
++) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
++    step_offsets = cu_seqlens * num_householder
++    if cu_seqlens_cpu is None:
++        return step_offsets, None, None
++
++    # Build the expanded chunk layout once per batch from the host offsets.
++    step_offsets_cpu = cu_seqlens_cpu * num_householder
++    return (
++        step_offsets,
++        async_tensor_h2d(
++            prepare_chunk_indices(step_offsets_cpu, FLA_CHUNK_SIZE), cu_seqlens.device
++        ),
++        async_tensor_h2d(
++            prepare_chunk_offsets(step_offsets_cpu, FLA_CHUNK_SIZE), cu_seqlens.device
++        ),
++    )
+ 
+ 
+ def gated_delta_net_prefill(
+@@ -165,6 +215,11 @@ def gated_delta_net_prefill(
+     beta: torch.Tensor,
+     initial_state: torch.Tensor,
+     cu_seqlens: torch.Tensor,
++    cu_seqlens_cpu: torch.Tensor | None = None,
++    checkpoint_state: torch.Tensor | None = None,
++    checkpoint_offsets: torch.Tensor | None = None,
++    core_attn_out: torch.Tensor | None = None,
++    packed_qkv: tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None = None,
+ ) -> tuple[torch.Tensor, torch.Tensor]:
+     """Gated DeltaNet over packed sequences: each token applies its decay, then
+     its num_householder delta-rule updates, then reads the state with q.
+@@ -180,6 +235,14 @@ def gated_delta_net_prefill(
+         beta: [tokens, value_heads, num_householder] update strengths.
+         initial_state: [sequences, value_heads, value_dim, key_dim].
+         cu_seqlens: [sequences + 1] token offsets of the sequences.
++        cu_seqlens_cpu: Host copy of the token offsets for chunk metadata.
++        checkpoint_state: Contiguous [sequences, value_heads, value_dim, key_dim]
++            buffer; row `n` receives sequence `n`'s state after
++            `checkpoint_offsets[n]` tokens.
++        checkpoint_offsets: [sequences] token offsets, 0 for none; only
++            multiples of the 64-token chunk below the sequence length are stored.
++        core_attn_out: Flat contiguous destination for compact queries.
++        packed_qkv: Normalized compact queries, normalized keys and packed values.
+ 
+     Returns:
+         The outputs, [tokens, value_heads, value_dim], and the final states,
+@@ -187,7 +250,22 @@ def gated_delta_net_prefill(
+ 
+     """
+     num_householder = k.shape[2]
+-    q, k, v, g, beta = _expand_householder_updates(q, k, v, g, beta)
++    compact_q = packed_qkv is not None or (
++        num_householder > 1 and envs.VLLM_ML5_GDP_PREFILL_FUSE
++    )
++    step_offsets, chunk_indices, chunk_offsets = _householder_chunk_metadata(
++        cu_seqlens, num_householder, cu_seqlens_cpu
++    )
++    # Already L2-normalized when packed.
++    if packed_qkv is not None:
++        packed_qk = packed_qkv
++    elif envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY:
++        packed_qk = pack_prefill_qkv(q, k, v, compact_q=compact_q)
++    else:
++        packed_qk = pack_prefill_qk(q, k, compact_q=compact_q)
++    q, k, v, g, beta = _expand_householder_updates(
++        q, k, v, g, beta, packed_qk, compact_q=compact_q
++    )
+     output, final_state = chunk_gated_delta_rule(
+         q=q,
+         k=k,
+@@ -196,10 +274,21 @@ def gated_delta_net_prefill(
+         beta=beta,
+         initial_state=initial_state,
+         output_final_state=True,
+-        cu_seqlens=_householder_step_offsets(cu_seqlens, num_householder),
+-        use_qk_l2norm_in_kernel=True,
++        cu_seqlens=step_offsets,
++        chunk_indices=chunk_indices,
++        chunk_offsets=chunk_offsets,
++        use_qk_l2norm_in_kernel=packed_qk is None,
++        checkpoint_state=checkpoint_state,
++        # The kernel counts the expanded updates, num_householder per token.
++        checkpoint_offsets=None
++        if checkpoint_offsets is None
++        else checkpoint_offsets * num_householder,
++        core_attn_out=core_attn_out if compact_q else None,
++        output_stride=num_householder if compact_q else 1,
+     )
+     assert final_state is not None, "GDN kernel did not return its final state"
++    if compact_q:
++        return output[0], final_state
+     return output[0].unflatten(0, (-1, num_householder))[:, -1], final_state
+ 
+ 
+@@ -440,13 +529,15 @@ def gdp_prefill_checkpoint_alignment(
+     """The token alignment of the align-mode prefix-cache checkpoints that the
+     layer's prefill emits, or None to leave the scheduler splitting prefills at
+     them. It is also the stride of the states the prefill emits: one chunk, as
+-    cuDNN's stride must be a whole number of its 64-update chunks for any
+-    Householder count.
++    cuDNN's stride, and FLA's checkpoint offsets, must be a whole number of
++    their 64-update chunks for any Householder count.
+ 
+     It is not `get_mamba_prefill_checkpoint_grid`'s Mamba block: checkpoints sit
+     on hash-block boundaries, which the chunk divides. A checkpoint off this
+     grid is not taken, and the scheduler splits that prefill as before."""
+-    if not vllm_config.cache_config.enable_prefix_caching or not prefills_in_cudnn:
++    if not vllm_config.cache_config.enable_prefix_caching or not (
++        prefills_in_cudnn or envs.VLLM_ML5_GDP_FLA_PREFILL_CHECKPOINT
++    ):
+         return None
+     return FLA_CHUNK_SIZE
+ 
+@@ -755,6 +846,7 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+             and (
+                 current_platform.is_device_capability((9, 0))
+                 or current_platform.is_device_capability_family(100)
++                or is_ll_bf16_sm12x_supported()
+             )
+             and is_ll_bf16_gemm_available()
+             and self.w_decay_beta.weight.dtype == torch.bfloat16
+@@ -815,6 +907,10 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+             # o_norm runs over [tokens, local_v_heads * head_v_dim] rows: one
+             # group of head_v_dim per local value head (vllm#67733 tiles them).
+             rows_per_token=1,
++            stride_z_row=(self.q_dim + self.k_dim + self.v_dim + self.output_dim)
++            // self.tp_size
++            if envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY
++            else None,
+             groups_per_row=self.local_v_heads,
+             group_size=self.head_v_dim,
+             x_dtype=vllm_config.model_config.dtype,
+@@ -995,7 +1091,8 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+         self, mixed_qkv: torch.Tensor, decay: torch.Tensor, beta: torch.Tensor
+     ) -> None:
+         """Run cuDNN's prefill over the profile run's tokens, split into batches
+-        of `_warmup_prefill_shapes`. The FLA prefill needs no warmup.
++        of `_warmup_prefill_shapes`. The FLA prefill needs a warmup only to
++        store checkpoints.
+ 
+         cuDNN compiles a kernel per scheme that it picks from a batch's shape. The
+         first prefill of a process with few long sequences ("chain") and the first
+@@ -1011,7 +1108,7 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+         The q, k and v are views of `mixed_qkv` as in `_forward_core`: the strides
+         are part of cuDNN's graph.
+         """
+-        if not self.prefills_in_cudnn:
++        if not (self.prefills_in_cudnn or self._exports_checkpoints):
+             return
+         num_tokens = mixed_qkv.shape[0]
+         _, state_dtype = self.get_state_dtype()
+@@ -1024,6 +1121,11 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+             mixed_qkv.dtype,
+             state_dtype,
+         )
++        if not self.prefills_in_cudnn:
++            self._warm_up_fla_checkpoint_prefill(
++                mixed_qkv, decay, beta, layer_key, state_dtype
++            )
++            return
+         # A prefill that emits checkpoints runs other kernels.
+         strides = (0, FLA_CHUNK_SIZE) if self._exports_checkpoints else (0,)
+         shapes = [
+@@ -1070,6 +1172,63 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+             )
+             _WARMED_UP_PREFILLS.add((layer_key, num_sequences, length, every_n_tokens))
+ 
++    def _warm_up_fla_checkpoint_prefill(
++        self,
++        mixed_qkv: torch.Tensor,
++        decay: torch.Tensor,
++        beta: torch.Tensor,
++        layer_key: tuple[object, ...],
++        state_dtype: torch.dtype,
++    ) -> None:
++        """Autotune FLA's checkpoint-storing kernel variant, which the profile
++        run's prefill does not reach. Its autotune key holds no sequence length:
++        one two-chunk sequence with a checkpoint after the first chunk suffices,
++        once per layer dimensions."""
++        num_tokens = 2 * FLA_CHUNK_SIZE
++        key = (layer_key, 1, num_tokens, FLA_CHUNK_SIZE)
++        if key in _WARMED_UP_PREFILLS:
++            return
++        try:
++            if mixed_qkv.shape[0] < num_tokens:
++                mixed_qkv, decay, beta = (
++                    x.new_zeros(num_tokens, *x.shape[1:])
++                    for x in (mixed_qkv, decay, beta)
++                )
++            q, k, v = self._split_qkv(mixed_qkv[:num_tokens])
++            g, beta_values = self._gates(
++                decay[:num_tokens], self._beta_logits(beta[:num_tokens])
++            )
++            state = q.new_zeros(
++                1,
++                self.local_v_heads,
++                self.head_v_dim,
++                self.head_k_dim,
++                dtype=state_dtype,
++            )
++            cu_seqlens_cpu = torch.tensor([0, num_tokens], dtype=torch.int32)
++            gated_delta_net_prefill(
++                q,
++                k,
++                v,
++                g,
++                beta_values,
++                state,
++                cu_seqlens_cpu.to(q.device),
++                cu_seqlens_cpu=cu_seqlens_cpu,
++                checkpoint_state=torch.empty_like(state),
++                checkpoint_offsets=torch.tensor(
++                    [FLA_CHUNK_SIZE], dtype=torch.int32, device=q.device
++                ),
++            )
++        except Exception:
++            logger.warning(
++                "GDP FLA checkpoint prefill warmup failed for layer %s; the "
++                "first prefill may autotune its kernel.",
++                self.prefix,
++                exc_info=True,
++            )
++        _WARMED_UP_PREFILLS.add(key)
++
+     def _metadata(self) -> GDNAttentionMetadata | None:
+         metadata_map = get_forward_context().attn_metadata
+         if metadata_map is None:
+@@ -1254,9 +1413,20 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+                     else slice(metadata.num_spec_decode_tokens)
+                 )
+                 assert spec_rows is not None, "A mixed batch needs its token indices"
+-                core_output[spec_rows] = self._forward_spec(
+-                    metadata, mixed_qkv[spec_rows], decay[spec_rows], beta[spec_rows]
++                spec_output = (
++                    core_output[spec_rows]
++                    if not has_non_spec and envs.VLLM_ML5_GDP_DECODE_FUSE_GATES
++                    else None
++                )
++                result = self._forward_spec(
++                    metadata,
++                    mixed_qkv[spec_rows],
++                    decay[spec_rows],
++                    beta[spec_rows],
++                    output=spec_output,
+                 )
++                if spec_output is None:
++                    core_output[spec_rows] = result
+                 if has_non_spec:
+                     rows = metadata.non_spec_token_indx
+                     assert rows is not None, "A mixed batch needs its token indices"
+@@ -1291,6 +1461,7 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+         mixed_qkv: torch.Tensor,
+         decay: torch.Tensor,
+         beta: torch.Tensor,
++        output: torch.Tensor | None = None,
+     ) -> torch.Tensor:
+         """Verify the speculative windows: each starts from the state after the
+         previous step's last accepted token and stores its state after every
+@@ -1322,9 +1493,10 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+             max_query_len=state_indices.shape[1],
+             validate_data=False,
+         )
+-        output = mixed_qkv.new_empty(
+-            mixed_qkv.shape[0], self.local_v_heads, self.head_v_dim
+-        )
++        if output is None:
++            output = mixed_qkv.new_empty(
++                mixed_qkv.shape[0], self.local_v_heads, self.head_v_dim
++            )
+         self._decode(
+             mixed_qkv,
+             decay,
+@@ -1350,7 +1522,7 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+     ) -> None:
+         """The delta rule over convolved windows of tokens, in Cake when it runs
+         their width and every window is full. Ragged windows, where a proposer
+-        drafted fewer tokens, take FLA, which reads them from `query_start_loc`.
++        drafted fewer tokens, use the offsets from `query_start_loc`.
+         Updates their slots and writes their outputs in place. `beta_logits` are
+         [tokens, heads, householder]. `kv_out` holds `gdn_decode_prep`'s
+         update-major k and v instead of `mixed_qkv`; `window_slots` are the
+@@ -1379,7 +1551,30 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+                 window_slots,
+             )
+             return
+-        g, beta = self._gates(decay, beta_logits)
++        fast_decode = envs.VLLM_ML5_FAST_GDP_DECODE and current_platform.is_cuda()
++        fuse = fast_decode and envs.VLLM_ML5_GDP_DECODE_FUSE_GATES
++        if fuse:
++            g, beta = decay, beta_logits
++        else:
++            g, beta = self._gates(decay, beta_logits)
++        if fast_decode and try_gdp_decode_triton(
++            q,
++            k,
++            v,
++            g,
++            beta,
++            ssm_state,
++            state_indices,
++            query_start_loc,
++            num_accepted_tokens,
++            output,
++            a_log=self.A_log if fuse else None,
++            dt_bias=self.dt_bias if fuse else None,
++            decay_lower_bound=self.decay_lower_bound if fuse else None,
++        ):
++            return
++        if fuse:
++            g, beta = self._gates(decay, beta_logits)
+         output.copy_(
+             gated_delta_net_decode(
+                 q,
+@@ -1413,7 +1608,22 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+         query_start_loc = metadata.non_spec_query_start_loc
+         assert state_indices is not None and query_start_loc is not None
+ 
+-        if metadata.num_prefills:
++        packed_qkv = None
++        if (
++            metadata.num_prefills
++            and envs.VLLM_ML5_GDP_PREFILL_CONV_PACK
++            and not self.prefills_in_cudnn
++            and (
++                self.local_k_heads,
++                self.local_v_heads,
++                self.num_householder,
++                self.head_k_dim,
++                self.head_v_dim,
++            )
++            == (24, 24, 3, 128, 64)
++        ):
++            packed_qkv = conv_pack_prefill(mixed_qkv, conv_weight, conv_state, metadata)
++        if metadata.num_prefills and packed_qkv is None:
+             mixed_qkv = causal_conv1d_fn(
+                 mixed_qkv.transpose(0, 1),
+                 conv_weight,
+@@ -1425,7 +1635,7 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+                 query_start_loc=query_start_loc,
+                 metadata=metadata,
+             ).transpose(0, 1)
+-        else:
++        elif not metadata.num_prefills:
+             mixed_qkv = causal_conv1d_update(
+                 mixed_qkv,
+                 conv_state,
+@@ -1507,10 +1717,27 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+                     )
+                 return
+             initial_state = ssm_state[prefill_indices]
+-            initial_state[~prefill_has_state] = 0
++            initial_state.masked_fill_(~prefill_has_state.view(-1, 1, 1, 1), 0)
+             g, beta = self._gates(
+                 decay[num_decode_tokens:], beta_logits[num_decode_tokens:]
+             )
++            checkpoint = metadata.checkpoint if self._exports_checkpoints else None
++            checkpoint_state = prefill_checkpoints = prefill_offsets = None
++            if checkpoint is not None:
++                num_rows = checkpoint.checkpoint_offsets.shape[0]
++                checkpoint_state = ssm_state.new_empty(num_rows, *ssm_state.shape[1:])
++                # The prefill runs the trailing checkpoint rows.
++                first = num_rows - initial_state.shape[0]
++                prefill_checkpoints = checkpoint_state[first:]
++                prefill_offsets = checkpoint.checkpoint_offsets[first:]
++            dest = output[num_decode_tokens:]
++            direct = (
++                envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY
++                and (packed_qkv is not None or envs.VLLM_ML5_GDP_PREFILL_FUSE)
++                and self.num_householder > 1
++                and dest.is_contiguous()
++                and dest.dtype == q.dtype
++            )
+             prefill_output, final_state = gated_delta_net_prefill(
+                 q[num_decode_tokens:],
+                 k[num_decode_tokens:],
+@@ -1519,9 +1746,24 @@ class MistralGDPAttention(GatedDeltaNetAttention):
+                 beta,
+                 initial_state,
+                 prefill_starts,
++                cu_seqlens_cpu=metadata.prefill_query_start_loc_cpu,
++                checkpoint_state=prefill_checkpoints,
++                checkpoint_offsets=prefill_offsets,
++                packed_qkv=packed_qkv,
++                core_attn_out=dest.view(-1) if direct else None,
+             )
+-            output[num_decode_tokens:] = prefill_output
++            if not direct:
++                dest.copy_(prefill_output)
+             ssm_state[prefill_indices] = final_state.to(ssm_state.dtype)
++            if checkpoint is not None:
++                self._checkpoint_exporter.export(
++                    checkpoint,
++                    raw_qkv=conv_input,
++                    conv_state=conv_state,
++                    cu_seqlens=query_start_loc,
++                    recurrent_checkpoint=checkpoint_state,
++                    recurrent_state=ssm_state,
++                )
+ 
+     def forward(
+         self,
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/gdp_decode_triton.py b/vllm/models/mistral/mistral_large5/nvidia/gdp_decode_triton.py
+new file mode 100644
+index 0000000..fb7137e
+--- /dev/null
++++ b/vllm/models/mistral/mistral_large5/nvidia/gdp_decode_triton.py
+@@ -0,0 +1,223 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""Fused three-Householder recurrent decode for ML5."""
++
++import torch
++
++from vllm.third_party.flash_linear_attention.ops.op import exp
++from vllm.triton_utils import tl, tldevice, triton
 +
 +
-+def _clamped_relu2_bf16_exact_into(
-+    hidden_states: torch.Tensor, out: torch.Tensor, clamp_scale: float
-+) -> None:
-+    assert hidden_states.is_contiguous() and out.is_contiguous()
-+    num_elements = hidden_states.numel()
-+    if num_elements == 0:
++@triton.jit(do_not_specialize=["num_slots", "num_tokens"])
++def _gdp_decode_kernel(
++    Q,
++    K,
++    V,
++    G,
++    Beta,
++    A_log_ptr,
++    Dt_bias_ptr,
++    DECAY_LOWER_BOUND,
++    State,
++    Slots,
++    Offsets,
++    Accepted,
++    Out,
++    num_slots,
++    num_tokens,
++    Q_STRIDES: tl.constexpr,
++    K_STRIDES: tl.constexpr,
++    V_STRIDES: tl.constexpr,
++    G_STRIDES: tl.constexpr,
++    BETA_STRIDES: tl.constexpr,
++    SLOT_STRIDES: tl.constexpr,
++    STATE_STRIDE: tl.constexpr,
++    WINDOW: tl.constexpr,
++    H: tl.constexpr,
++    BK: tl.constexpr,
++    VALUE_DIM: tl.constexpr,
++    BV: tl.constexpr,
++    SCALE: tl.constexpr,
++    FUSE_GATES: tl.constexpr,
++    HAS_LOWER_BOUND: tl.constexpr,
++):
++    seq, head, tile_v = tl.program_id(0), tl.program_id(1), tl.program_id(2)
++    start = tl.load(Offsets + seq).to(tl.int64)
++    end = tl.load(Offsets + seq + 1).to(tl.int64)
++    if start < 0 or end > num_tokens or end <= start or end - start > WINDOW:
 +        return
-+    block_size = 512
-+    _clamped_relu2_bf16_exact_kernel[(triton.cdiv(num_elements, block_size),)](
-+        hidden_states,
-+        out,
-+        num_elements,
-+        clamp_scale,
-+        1.0 / clamp_scale,
-+        BLOCK_SIZE=block_size,
-+        launch_pdl=current_platform.is_arch_support_pdl(),
++
++    slots = Slots + seq.to(tl.int64) * SLOT_STRIDES[0]
++    src_col = 0
++    if Accepted is not None:
++        src_col = tl.load(Accepted + seq).to(tl.int64) - 1
++        if src_col < 0 or src_col >= WINDOW:
++            return
++    src_slot = tl.load(slots + src_col * SLOT_STRIDES[1]).to(tl.int64)
++    if src_slot <= 0 or src_slot >= num_slots:
++        return
++
++    key = tl.arange(0, BK)
++    value = tile_v * BV + tl.arange(0, BV)
++    state_tile = State + (head * VALUE_DIM + value[:, None]) * BK + key[None, :]
++    state = tl.load(state_tile + src_slot * STATE_STRIDE)
++
++    if FUSE_GATES:
++        # Match PyTorch FP32 gate rounding before the recurrent updates.
++        neg_exp_a = -tldevice.exp(tl.load(A_log_ptr + head).to(tl.float32))
++        dt_b = tl.load(Dt_bias_ptr + head).to(tl.float32)
++
++    for token in range(start, end):
++        g = tl.load(G + token * G_STRIDES[0] + head * G_STRIDES[1])
++        if FUSE_GATES:
++            x = g.to(tl.float32) + dt_b
++            softplus = tl.where(x <= 20.0, tldevice.log1p(tldevice.exp(x)), x)
++            g = neg_exp_a * softplus
++            if HAS_LOWER_BOUND:
++                g = tl.maximum(g, DECAY_LOWER_BOUND)
++        state *= exp(g)
++        k_ptr = K + token * K_STRIDES[0] + head * K_STRIDES[1] + key
++        v_ptr = V + token * V_STRIDES[0] + head * V_STRIDES[1] + value
++        beta_ptr = Beta + token * BETA_STRIDES[0] + head * BETA_STRIDES[1]
++        for update in tl.static_range(3):
++            k = tl.load(k_ptr + update * K_STRIDES[2]).to(tl.float32)
++            v = tl.load(v_ptr + update * V_STRIDES[2]).to(tl.float32)
++            beta = tl.load(beta_ptr + update * BETA_STRIDES[2])
++            if FUSE_GATES:
++                beta = tldevice.div_rn(1.0, 1.0 + tldevice.exp(-beta.to(tl.float32)))
++            k = k / tl.sqrt(tl.sum(k * k) + 1e-6)
++            v -= tl.sum(state * k[None, :], 1)
++            v *= beta
++            state += v[:, None] * k[None, :]
++
++        q = tl.load(Q + token * Q_STRIDES[0] + head * Q_STRIDES[1] + key)
++        q = q.to(tl.float32)
++        q = q / tl.sqrt(tl.sum(q * q) + 1e-6)
++        q *= SCALE
++        result = tl.sum(state * q[None, :], 1)
++        tl.store(Out + (token * H + head) * VALUE_DIM + value, result)
++
++        # Snapshot columns are relative to the window, independent of src_col.
++        dst_slot = tl.load(slots + (token - start) * SLOT_STRIDES[1]).to(tl.int64)
++        if dst_slot > 0 and dst_slot < num_slots:
++            tl.store(state_tile + dst_slot * STATE_STRIDE, state)
++
++
++def try_gdp_decode_triton(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    v: torch.Tensor,
++    g: torch.Tensor,
++    beta: torch.Tensor,
++    state: torch.Tensor,
++    state_indices: torch.Tensor,
++    query_start_loc: torch.Tensor,
++    num_accepted_tokens: torch.Tensor | None,
++    output: torch.Tensor,
++    a_log: torch.Tensor | None = None,
++    dt_bias: torch.Tensor | None = None,
++    decay_lower_bound: float | None = None,
++) -> bool:
++    """Write outputs and FP32 snapshots in place for supported decode layouts."""
++    num_tokens = q.shape[0]
++    key_dim, value_dim, num_updates = 128, 64, 3
++    heads = q.shape[1] if q.ndim == 3 else 0
++    if a_log is not None:
++        if (
++            heads not in (24, 32, 64)
++            or dt_bias is None
++            or a_log.shape != (heads,)
++            or dt_bias.shape != (heads,)
++            or not a_log.is_contiguous()
++            or not dt_bias.is_contiguous()
++            or a_log.device != q.device
++            or dt_bias.device != q.device
++            or any(
++                t.dtype not in (torch.bfloat16, torch.float32)
++                for t in (g, beta, a_log, dt_bias)
++            )
++        ):
++            return False
++    elif heads != 24 or g.dtype != torch.float32 or beta.dtype != torch.float32:
++        return False
++    if (
++        q.shape != (num_tokens, heads, key_dim)
++        or k.shape != (num_tokens, heads, num_updates, key_dim)
++        or v.shape != (num_tokens, heads, num_updates, value_dim)
++        or g.shape != (num_tokens, heads)
++        or beta.shape != (num_tokens, heads, num_updates)
++        or output.shape != (num_tokens, heads, value_dim)
++        or state.shape[1:] != (heads, value_dim, key_dim)
++        or state.dtype != torch.float32
++        or q.dtype not in (torch.float16, torch.bfloat16, torch.float32)
++        or output.dtype != q.dtype
++        or any(t.stride(-1) != 1 for t in (q, k, v))
++        or state.stride()[1:] != (value_dim * key_dim, key_dim, 1)
++        or state.stride(0) < heads * value_dim * key_dim
++        or not output.is_contiguous()
++        or state_indices.ndim != 2
++    ):
++        return False
++
++    num_seqs, window = state_indices.shape
++    index_dtypes = (torch.int32, torch.int64)
++    if (
++        not num_seqs
++        or not 1 <= window <= 4
++        or (num_accepted_tokens is None and window != 1)
++        or query_start_loc.shape != (num_seqs + 1,)
++        or not query_start_loc.is_contiguous()
++        or query_start_loc.dtype not in index_dtypes
++        or state_indices.dtype not in index_dtypes
++        or (
++            num_accepted_tokens is not None
++            and (
++                num_accepted_tokens.shape != (num_seqs,)
++                or not num_accepted_tokens.is_contiguous()
++                or num_accepted_tokens.dtype not in index_dtypes
++                or num_accepted_tokens.device != q.device
++            )
++        )
++        or not q.is_cuda
++        or any(
++            t.device != q.device
++            for t in (k, v, g, beta, state, state_indices, query_start_loc, output)
++        )
++    ):
++        return False
++
++    block_v = 32
++    _gdp_decode_kernel[(num_seqs, heads, value_dim // block_v)](
++        q,
++        k,
++        v,
++        g,
++        beta,
++        a_log,
++        dt_bias,
++        decay_lower_bound if decay_lower_bound is not None else 0.0,
++        state,
++        state_indices,
++        query_start_loc,
++        num_accepted_tokens,
++        output,
++        state.shape[0],
++        num_tokens,
++        Q_STRIDES=q.stride(),
++        K_STRIDES=k.stride(),
++        V_STRIDES=v.stride(),
++        G_STRIDES=g.stride(),
++        BETA_STRIDES=beta.stride(),
++        SLOT_STRIDES=state_indices.stride(),
++        STATE_STRIDE=state.stride(0),
++        WINDOW=window,
++        H=heads,
++        BK=key_dim,
++        VALUE_DIM=value_dim,
++        BV=block_v,
++        SCALE=key_dim**-0.5,
++        FUSE_GATES=a_log is not None,
++        HAS_LOWER_BOUND=decay_lower_bound is not None,
 +        num_warps=4,
 +    )
++    return True
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_conv_pack.py b/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_conv_pack.py
+new file mode 100644
+index 0000000..42bd2b4
+--- /dev/null
++++ b/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_conv_pack.py
+@@ -0,0 +1,170 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""Width-four GDP prefill convolution into compact Householder layout."""
++
++import torch
++
++from vllm import envs
++from vllm.platforms import current_platform
++from vllm.third_party.flash_linear_attention.ops.l2norm import USE_DEFAULT_FLA_NORM
++from vllm.triton_utils import tl, triton
++from vllm.v1.attention.backends.gdn_attn import GDNAttentionMetadata
++
++from .gdp_prefill_prep import HEADS, KEY_DIM, UPDATES, VALUE_DIM
++
++CHANNELS = HEADS * (KEY_DIM + UPDATES * (KEY_DIM + VALUE_DIM))
 +
 +
- class ClampedReLU2FeedForward(nn.Module):
-     """Non-gated MLP with tanh-clamped squared ReLU activation."""
- 
++@triton.jit
++def _conv_pack_kernel(
++    X,
++    W,
++    State,
++    Slots,
++    HasState,
++    Starts,
++    Seq,
++    Tile,
++    Q,
++    K,
++    V,
++    stride_x_token,
++    stride_w_channel,
++    stride_w_tap,
++    stride_state_slot,
++    stride_state_channel,
++    stride_state_token,
++    stride_slot,
++    H: tl.constexpr,
++    R: tl.constexpr,
++    D: tl.constexpr,
++    DV: tl.constexpr,
++):
++    pid = tl.program_id(0)
++    seq = tl.load(Seq + pid)
++    if seq < 0:
++        return
++    slot = tl.load(Slots + seq * stride_slot).to(tl.int64)
++    if slot <= 0:
++        return
++    start = tl.load(Starts + seq).to(tl.int64)
++    length = tl.load(Starts + seq + 1) - start
++    tile = tl.load(Tile + pid)
++    t = tile * 8 + tl.arange(0, 8)
++    c = tl.arange(0, D)
++    group = tl.program_id(1)
++    is_v = group >= H * (1 + R)
++    width = tl.where(is_v, DV, D)
++    base = tl.where(is_v, H * (1 + R) * D + (group - H * (1 + R)) * DV, group * D)
++    channel = base + c
++    state = State + slot * stride_state_slot + channel * stride_state_channel
++    x = X + start * stride_x_token + channel
++    has_state = tl.load(HasState + seq).to(tl.int1)
++    valid = (t[:, None] < length) & (c[None, :] < width)
++    acc = tl.full((8, D), 0, tl.float32)
++    for j in tl.static_range(4):
++        pos = t[:, None] + j - 3
++        value = tl.load(x[None, :] + pos * stride_x_token, valid & (pos >= 0), 0.0)
++        if j < 3:
++            history = tl.load(
++                state[None, :] + (pos + 3) * stride_state_token,
++                valid & (pos < 0) & has_state,
++                0.0,
++            )
++            value = tl.where(pos < 0, history, value)
++        w = tl.load(W + channel * stride_w_channel + j * stride_w_tap, c < width, 0.0)
++        acc += value.to(tl.float32) * w[None, :].to(tl.float32)
++
++    # Only tile zero consumes old history and owns the cache update.
++    if tile == 0:
++        i = tl.arange(0, 4)[:, None]
++        tail = length - 3 + i
++        mask = (i < 3) & (c[None, :] < width)
++        raw = tl.load(x[None, :] + tail * stride_x_token, mask & (tail >= 0), 0.0)
++        prev = tl.load(
++            state[None, :] + (tail + 3) * stride_state_token,
++            mask & (tail < 0) & has_state,
++            0.0,
++        )
++        tl.debug_barrier()
++        tl.store(
++            state[None, :] + i * stride_state_token, tl.where(tail < 0, prev, raw), mask
++        )
++
++    y = (acc / (1 + tl.exp(-acc))).to(tl.bfloat16)
++    token = start + t
++    index = (group - H) % (H * R)
++    row = (token * R + index % R) * H + index // R
++    if is_v:
++        tl.store(V + row[:, None] * DV + c[None, :], y, valid)
++    else:
++        z = y.to(tl.float32)
++        z *= tl.rsqrt(tl.sum(z * z, axis=1) + 1e-6)[:, None]
++        if group < H:
++            tl.store(Q + (token * H + group)[:, None] * D + c[None, :], z, valid)
++        else:
++            tl.store(K + row[:, None] * D + c[None, :], z, valid)
++
++
++def conv_pack_prefill(
++    x: torch.Tensor,
++    weight: torch.Tensor,
++    state: torch.Tensor,
++    metadata: GDNAttentionMetadata,
++) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None:
++    slots = metadata.non_spec_state_indices_tensor
++    starts = metadata.non_spec_query_start_loc
++    has_state = metadata.has_initial_state
++    tiles = (metadata.nums_dict or {}).get(8)
++    if (
++        metadata.num_decode_tokens
++        or envs.VLLM_BATCH_INVARIANT
++        or USE_DEFAULT_FLA_NORM
++        or x.shape[1] != CHANNELS
++        or x.stride(1) != 1
++        or weight.shape != (CHANNELS, 4)
++        or state.shape[1] != CHANNELS
++        or state.shape[2] < 3
++        or x.dtype != torch.bfloat16
++        or state.dtype != x.dtype
++        or slots is None
++        or slots.ndim != 1
++        or starts is None
++        or not starts.is_contiguous()
++        or has_state is None
++        or not has_state.is_contiguous()
++        or tiles is None
++        or not tiles["tot"]
++        or tiles["batch_ptr"] is None
++        or tiles["token_chunk_offset_ptr"] is None
++        or not current_platform.is_device_capability(121)
++    ):
++        return None
++
++    n = x.shape[0]
++    q = x.new_empty(1, n, HEADS, KEY_DIM)
++    k = x.new_empty(1, n * UPDATES, HEADS, KEY_DIM)
++    v = x.new_empty(1, n * UPDATES, HEADS, VALUE_DIM)
++    _conv_pack_kernel[(tiles["tot"], HEADS * (1 + 2 * UPDATES))](
++        x,
++        weight,
++        state,
++        slots,
++        has_state,
++        starts,
++        tiles["batch_ptr"],
++        tiles["token_chunk_offset_ptr"],
++        q,
++        k,
++        v,
++        x.stride(0),
++        *weight.stride(),
++        *state.stride(),
++        slots.stride(0),
++        HEADS,
++        UPDATES,
++        KEY_DIM,
++        VALUE_DIM,
++        num_warps=4,
++    )
++    return q, k, v
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_prep.py b/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_prep.py
+new file mode 100644
+index 0000000..3b6671d
+--- /dev/null
++++ b/vllm/models/mistral/mistral_large5/nvidia/gdp_prefill_prep.py
+@@ -0,0 +1,138 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""Fused q/k L2 normalization and Householder packing for FLA GDP prefill."""
++
++import torch
++
++import vllm.envs as envs
++from vllm.platforms import current_platform
++from vllm.third_party.flash_linear_attention.ops.l2norm import USE_DEFAULT_FLA_NORM
++from vllm.triton_utils import tl, triton
++
++HEADS, UPDATES, KEY_DIM, VALUE_DIM = 24, 3, 128, 64
++MIN_TOKENS = 512
++# The row tile, warps and eps of `l2norm_fwd_kernel2`.
++_BLOCK_ROWS = 32
++_NUM_WARPS = 4
++_EPS = 1e-6
++
++
++@triton.jit
++def _pack_prefill_qk_kernel(
++    q_ptr: tl.tensor,
++    k_ptr: tl.tensor,
++    q_out_ptr: tl.tensor,
++    k_out_ptr: tl.tensor,
++    v_ptr,
++    v_out_ptr,
++    stride_v_tok,
++    stride_v_head,
++    stride_v_update,
++    num_rows: tl.tensor,
++    stride_q_tok: tl.tensor,
++    stride_q_head: tl.tensor,
++    stride_k_tok: tl.tensor,
++    stride_k_head: tl.tensor,
++    stride_k_update: tl.tensor,
++    eps: tl.tensor,
++    HEADS: tl.constexpr,
++    UPDATES: tl.constexpr,
++    KEY_DIM: tl.constexpr,
++    VALUE_DIM: tl.constexpr,
++    BLOCK_ROWS: tl.constexpr,
++    COMPACT_Q: tl.constexpr,
++) -> None:
++    # Output row (step * HEADS + head), step = token * UPDATES + update.
++    rows = tl.program_id(0).to(tl.int64) * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)
++    cols = tl.arange(0, KEY_DIM)[None, :]
++    head = rows % HEADS
++    step = rows // HEADS
++    tok = step // UPDATES
++    update = step % UPDATES
++    mask = (rows < num_rows)[:, None]
++    out = rows[:, None] * KEY_DIM + cols
++
++    k_off = tok * stride_k_tok + head * stride_k_head + update * stride_k_update
++    k = tl.load(k_ptr + k_off[:, None] + cols, mask, other=0.0).to(tl.float32)
++    k *= tl.rsqrt(tl.sum(k * k, axis=1) + eps)[:, None]
++    tl.store(k_out_ptr + out, k.to(k_out_ptr.dtype.element_ty), mask)
++    if v_ptr is not None:
++        v_off = tok * stride_v_tok + head * stride_v_head + update * stride_v_update
++        v_cols = tl.arange(0, VALUE_DIM)[None, :]
++        v = tl.load(v_ptr + v_off[:, None] + v_cols, mask, other=0.0)
++        tl.store(v_out_ptr + rows[:, None] * VALUE_DIM + v_cols, v, mask)
++    # Only the last update reads the state with q: the others get zeros.
++    q_off = tok * stride_q_tok + head * stride_q_head
++    q_mask = mask & (update == UPDATES - 1)[:, None]
++    q = tl.load(q_ptr + q_off[:, None] + cols, q_mask, other=0.0).to(tl.float32)
++    q *= tl.rsqrt(tl.sum(q * q, axis=1) + eps)[:, None]
++    if COMPACT_Q:
++        out = (tok * HEADS + head)[:, None] * KEY_DIM + cols
++        mask = q_mask
++    tl.store(q_out_ptr + out, q.to(q_out_ptr.dtype.element_ty), mask)
++
++
++def pack_prefill_qk(
++    q: torch.Tensor, k: torch.Tensor, *, compact_q: bool = False
++) -> tuple[torch.Tensor, torch.Tensor] | None:
++    """The L2-normalized q, [tokens, heads, key_dim], and k, [tokens, heads,
++    updates, key_dim], in `_expand_householder_updates`' layout, or None for
++    unsupported inputs. With `compact_q`, q has one row per token."""
++    if not envs.VLLM_ML5_GDP_PREFILL_PACK_QK:
++        return None
++    return pack_prefill_qkv(q, k, None, compact_q=compact_q)
++
++
++def pack_prefill_qkv(
++    q: torch.Tensor, k: torch.Tensor, v: torch.Tensor | None, *, compact_q: bool = False
++):
++    """Pack supported GDP inputs, optionally including unnormalized values."""
++    num_tokens = q.shape[0]
++    if v is not None and (
++        v.shape != (num_tokens, HEADS, UPDATES, VALUE_DIM)
++        or v.stride(-1) != 1
++        or v.dtype != q.dtype
++        or v.device != q.device
++    ):
++        return None
++    if (
++        envs.VLLM_BATCH_INVARIANT
++        or USE_DEFAULT_FLA_NORM
++        or num_tokens < MIN_TOKENS
++        or q.shape != (num_tokens, HEADS, KEY_DIM)
++        or k.shape != (num_tokens, HEADS, UPDATES, KEY_DIM)
++        or q.dtype != torch.bfloat16
++        or k.dtype != torch.bfloat16
++        or q.stride(-1) != 1
++        or k.stride(-1) != 1
++        or k.device != q.device
++        or not current_platform.is_device_capability(121)
++    ):
++        return None
++    return _pack_qk(q, k, v, compact_q=compact_q)
++
++
++def _pack_qk(
++    q: torch.Tensor,
++    k: torch.Tensor,
++    v: torch.Tensor | None = None,
++    *,
++    compact_q: bool = False,
++):
++    num_tokens = q.shape[0]
++    num_queries = num_tokens if compact_q else num_tokens * UPDATES
++    q_out = q.new_empty(1, num_queries, HEADS, KEY_DIM)
++    k_out = k.new_empty(1, num_tokens * UPDATES, HEADS, KEY_DIM)
++    v_out = (
++        None if v is None else v.new_empty(1, num_tokens * UPDATES, HEADS, VALUE_DIM)
++    )
++    v_strides = (0, 0, 0) if v is None else v.stride()[:3]
++    num_rows = num_tokens * UPDATES * HEADS
++    _pack_prefill_qk_kernel[(triton.cdiv(num_rows, _BLOCK_ROWS),)](
++        q, k, q_out, k_out, v, v_out, *v_strides, num_rows,
++        q.stride(0), q.stride(1), k.stride(0), k.stride(1), k.stride(2), _EPS,
++        HEADS=HEADS, UPDATES=UPDATES, KEY_DIM=KEY_DIM, BLOCK_ROWS=_BLOCK_ROWS,
++        VALUE_DIM=VALUE_DIM, COMPACT_Q=compact_q,
++        num_warps=_NUM_WARPS,
++    )  # fmt: skip
++    return (q_out, k_out) if v_out is None else (q_out, k_out, v_out)
 diff --git a/vllm/models/mistral/mistral_large5/nvidia/model.py b/vllm/models/mistral/mistral_large5/nvidia/model.py
-index 9aec288..ba547ab 100644
+index 9aec288..6a54d97 100644
 --- a/vllm/models/mistral/mistral_large5/nvidia/model.py
 +++ b/vllm/models/mistral/mistral_large5/nvidia/model.py
-@@ -181,6 +181,22 @@ def quantize_weight_to_mxfp8(
+@@ -24,6 +24,7 @@ import torch
+ from torch import nn
+ from transformers import PreTrainedConfig
+ 
++import vllm.envs as envs
+ from vllm.compilation.decorators import support_torch_compile
+ from vllm.config import VllmConfig
+ from vllm.distributed import (
+@@ -34,13 +35,29 @@ from vllm.logger import init_logger
+ from vllm.model_executor.layers.fused_moe import RoutedExperts
+ from vllm.model_executor.layers.fusion.quant_activation import QuantizedActivation
+ from vllm.model_executor.layers.layernorm import RMSNorm
+-from vllm.model_executor.layers.linear import LinearBase, UnquantizedLinearMethod
++from vllm.model_executor.layers.linear import (
++    LinearBase,
++    LinearMethodBase,
++    UnquantizedLinearMethod,
++)
+ from vllm.model_executor.layers.logits_processor import LogitsProcessor
+ from vllm.model_executor.layers.mamba.mamba_utils import (
+     MambaStateCopyFunc,
+     MambaStateCopyFuncCalculator,
+ )
++from vllm.model_executor.layers.quantization.modelopt import (
++    ModelOptMxFp8Config,
++    build_linear_method,
++)
++from vllm.model_executor.layers.quantization.online.fp8 import (
++    Fp8PtpcOnlineLinearMethod,
++    OnlineLinearBase,
++)
++from vllm.model_executor.layers.quantization.online.lm_head import (
++    OnlineLMHeadMethodBase,
++)
+ from vllm.model_executor.layers.quantization.utils.mxfp8_utils import (
++    MXFP8_BLOCK_SIZE,
+     MXFP8_VALUE_DTYPE,
+ )
+ from vllm.model_executor.layers.vocab_parallel_embedding import (
+@@ -85,6 +102,7 @@ from vllm.models.mistral.mistral_large5.nvidia.mlp import ClampedReLU2FeedForwar
+ from vllm.models.mistral.mistral_large5.nvidia.moe import MistralLatentMoE
+ from vllm.models.mistral.mistral_large5.nvidia.mxfp4_routed_experts import (
+     ML5_MXFP4_MOE_METHODS,
++    MistralBf16Mxfp4Mxfp8RoutedExpertsConfig,
+ )
+ from vllm.models.mistral.mistral_large5.nvidia.routed_moe_overlap import (
+     RoutedMoEOverlap,
+@@ -150,14 +168,9 @@ def mxfp8_scale_exponents(scale: torch.Tensor) -> torch.Tensor:
+ 
+ 
+ def quantize_weight_to_mxfp8(
+-    weight: torch.Tensor, scale: torch.Tensor
++    weight: torch.Tensor, scale: torch.Tensor | None = None
+ ) -> tuple[torch.Tensor, torch.Tensor]:
+-    """Quantize a BF16 weight using its FP32 or E8M0 uint8 block scale."""
+-    m, n = scale.shape
+-    assert weight.shape[0] % m == 0 and weight.shape[1] % n == 0, (
+-        f"Weight shape {tuple(weight.shape)} is not divisible by scale shape "
+-        f"{tuple(scale.shape)}"
+-    )
++    """Quantize a BF16 weight with checkpoint scales or online block-32 scales."""
+     if (
+         weight.device.type == "cpu"
+         and current_platform.is_cuda()
+@@ -165,9 +178,24 @@ def quantize_weight_to_mxfp8(
+     ):
+         device = torch.device("cuda", current_platform.current_device())
+         weight = weight.to(device, non_blocking=True)
+-        scale = scale.to(device, non_blocking=True)
++
++    finfo = torch.finfo(MXFP8_VALUE_DTYPE)
++    if scale is None:
++        rows, columns = weight.shape
++        if columns % MXFP8_BLOCK_SIZE:
++            raise ValueError(f"MXFP8 requires K divisible by {MXFP8_BLOCK_SIZE}")
++        blocks = weight.view(rows, columns // MXFP8_BLOCK_SIZE, MXFP8_BLOCK_SIZE)
++        amax = blocks.abs().amax(dim=-1).float()
++        exponent = torch.ceil(torch.log2(amax / finfo.max)).clamp(-126, 127)
++        scale = torch.exp2(exponent)
+     elif scale.device != weight.device:
+         scale = scale.to(weight.device, non_blocking=True)
++
++    m, n = scale.shape
++    assert weight.shape[0] % m == 0 and weight.shape[1] % n == 0, (
++        f"Weight shape {tuple(weight.shape)} is not divisible by scale shape "
++        f"{tuple(scale.shape)}"
++    )
+     if scale.dtype == torch.uint8:
+         e8m0 = scale
+         scale_f32 = (scale.to(torch.int32) << 23).view(torch.float32)
+@@ -176,7 +204,6 @@ def quantize_weight_to_mxfp8(
+         scale_f32 = scale
+     bm, bn = weight.shape[0] // m, weight.shape[1] // n
+     scaled = (weight.view(m, bm, n, bn) / scale_f32.view(m, 1, n, 1)).reshape_as(weight)
+-    finfo = torch.finfo(MXFP8_VALUE_DTYPE)
+     qweight = scaled.clamp(finfo.min, finfo.max).to(MXFP8_VALUE_DTYPE)
      return qweight, e8m0
  
- 
-+def online_mxfp8_block_scale(weight: torch.Tensor, block: int = 32) -> torch.Tensor:
-+    """FP32 power-of-two MXFP8 block scales for a BF16 weight with no
-+    `qscale_weight`: 2^ceil(log2(amax / 448)) per 1x32 block, the rule the
-+    checkpoint's own scales follow."""
-+    if weight.device.type == "cpu" and current_platform.is_cuda():
-+        weight = weight.to(
-+            torch.device("cuda", current_platform.current_device()), non_blocking=True
-+        )
-+    n, k = weight.shape
-+    assert k % block == 0, f"K={k} is not a multiple of the MXFP8 block {block}"
-+    amax = weight.float().view(n, k // block, block).abs().amax(-1)
-+    fmax = torch.finfo(MXFP8_VALUE_DTYPE).max
-+    exp = torch.ceil(torch.log2(amax.clamp(min=torch.finfo(torch.float32).tiny) / fmax))
-+    return torch.exp2(exp.clamp(min=-126, max=127))
-+
-+
- def dequantize_fp8_weight_to_bf16(
-     weight: torch.Tensor, scale: torch.Tensor
- ) -> torch.Tensor:
-@@ -886,7 +902,13 @@ def _linear_precision_sets_for_module(
+@@ -886,10 +913,18 @@ def _linear_precision_sets_for_module(
              parent, dot, leaf = name.rpartition(".")
              shards = packed_modules_mapping.get(leaf, [leaf])
              expanded = [f"{parent}{dot}{shard}" for shard in shards]
 -            if isinstance(module.quant_method, UnquantizedLinearMethod):
-+            from vllm.model_executor.layers.quantization.online.fp8 import (
-+                OnlineLinearBase,
-+            )
-+
++            # Online methods quantize the BF16 weight at load time.
 +            if isinstance(
 +                module.quant_method, (UnquantizedLinearMethod, OnlineLinearBase)
 +            ):
                  bf16_linears.update(expanded)
              elif hasattr(module, "weight") and module.weight.dtype == MXFP8_VALUE_DTYPE:
                  mxfp8_linears.update(expanded)
-@@ -1020,6 +1042,27 @@ def prepare_ml5_weights(
++        elif (
++            isinstance(module, ParallelLMHead)
++            and module.weight.dtype == MXFP8_VALUE_DTYPE
++        ):
++            mxfp8_linears.add(name)
+         elif isinstance(module, RoutedExperts) and isinstance(
+             getattr(module, "quant_method", None),
+             ML5_MXFP4_MOE_METHODS,
+@@ -970,6 +1005,10 @@ def prepare_ml5_weights(
+                         qweight, qscale = quantize_weight_to_mxfp8(tensor, scale)
+                         yield mapped_name, qweight
+                         yield f"{layer}.weight_scale", qscale
++                    elif layer == "lm_head":
++                        qweight, qscale = quantize_weight_to_mxfp8(tensor)
++                        yield mapped_name, qweight
++                        yield f"{layer}.weight_scale", qscale
+                     else:
+                         pending_bf16[layer] = tensor.detach().to("cpu", copy=True)
+                 continue
+@@ -1020,6 +1059,13 @@ def prepare_ml5_weights(
  
          yield mapped_name, tensor
  
-+    if pending_bf16:
-+        from vllm.models.mistral.mistral_large5.nvidia.fp8_scales import (
-+            mxfp8_lm_head_enabled,
-+            online_int4_enabled,
-+            online_mxfp8_enabled,
-+            online_nvfp4_enabled,
-+        )
++    if envs.VLLM_ML5_ONLINE_MXFP8 or envs.VLLM_ML5_ONLINE_INT4:
++        # MXFP8 layers that the checkpoint ships unscaled.
++        for layer in sorted(pending_bf16.keys() & mxfp8_linears):
++            qweight, qscale = quantize_weight_to_mxfp8(pending_bf16.pop(layer))
++            yield f"{layer}.weight", qweight
++            yield f"{layer}.weight_scale", qscale
 +
-+        if (
-+            online_mxfp8_enabled()
-+            or mxfp8_lm_head_enabled()
-+            or online_nvfp4_enabled()
-+            or online_int4_enabled()
-+        ):
-+            for layer in sorted(pending_bf16):
-+                bf16_w = pending_bf16.pop(layer)
-+                qweight, qscale = quantize_weight_to_mxfp8(
-+                    bf16_w, online_mxfp8_block_scale(bf16_w)
-+                )
-+                yield f"{layer}.weight", qweight
-+                yield f"{layer}.weight_scale", qscale
      assert not pending_bf16, (
          f"MXFP8 target layers missing qscale_weight: {sorted(pending_bf16)[:8]}"
      )
-@@ -1064,6 +1107,7 @@ class MistralLarge5ForCausalLM(
+@@ -1052,16 +1098,25 @@ class MistralLarge5ForCausalLM(
+         config = vllm_config.model_config.hf_text_config
+         self.config = config
+         self.quant_config = vllm_config.quant_config
++        self.prompt_logprobs_chunk_size: int | None = None
+         self.model = MistralLarge5Model(
+             vllm_config=vllm_config, prefix=maybe_prefix(prefix, "model")
+         )
+         if get_pp_group().is_last_rank:
++            head_prefix = maybe_prefix(prefix, "lm_head")
++            head_method = self._get_lm_head_quant_method(vllm_config, head_prefix)
+             self.lm_head = ParallelLMHead(
+                 config.vocab_size,
+                 config.hidden_size,
+                 quant_config=self.quant_config,
+-                prefix=maybe_prefix(prefix, "lm_head"),
++                prefix=head_prefix,
++                quant_method=head_method,
              )
++            if head_method is not None or isinstance(
++                self.lm_head.quant_method, OnlineLMHeadMethodBase
++            ):
++                # Bound the temporary BF16 and FP32 logits during prompt scoring.
++                self.prompt_logprobs_chunk_size = 128
              if config.tie_word_embeddings:
                  self.lm_head = self.lm_head.tie_weights(self.model.embed_tokens)
-+            self._maybe_add_mxfp8_lm_head(config, prefix)
              self.logits_processor = LogitsProcessor(
-                 config.vocab_size,
-                 soft_cap=getattr(config, "softmax_tanh_gating", None),
-@@ -1162,6 +1206,59 @@ class MistralLarge5ForCausalLM(
-     def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
-         return self.logits_processor(self.lm_head, hidden_states)
+@@ -1076,6 +1131,37 @@ class MistralLarge5ForCausalLM(
+         )
+         self._init_moe_metadata()
  
-+    def _maybe_add_mxfp8_lm_head(self, config: PreTrainedConfig, prefix: str) -> None:
-+        """Quantized lm_head copy (`logits_nvfp4` or `logits_mxfp8`) used by
-+        LogitsProcessor instead of the BF16 weight (see `_mxfp8_head`)."""
-+        from vllm.distributed import get_tensor_model_parallel_world_size
-+        from vllm.model_executor.layers.linear import ReplicatedLinear
-+        from vllm.model_executor.layers.quantization.modelopt import (
-+            ModelOptMxFp8Config,
-+        )
-+        from vllm.models.mistral.mistral_large5.nvidia.fp8_scales import (
-+            int4_lm_head_enabled,
-+            mxfp8_lm_head_enabled,
-+            nvfp4_lm_head_enabled,
-+        )
-+        from vllm.models.mistral.mistral_large5.nvidia.mxfp4_routed_experts import (
-+            MistralBf16Mxfp4Mxfp8RoutedExpertsConfig,
-+        )
-+
-+        self.logits_mxfp8 = None
-+        self.logits_nvfp4 = None
-+        self.logits_int4 = None
-+        use_int4 = int4_lm_head_enabled()
-+        use_nvfp4 = (not use_int4) and nvfp4_lm_head_enabled()
-+        use_mxfp8 = (not use_int4) and (not use_nvfp4) and mxfp8_lm_head_enabled()
-+        if not (use_int4 or use_nvfp4 or use_mxfp8):
-+            return
++    def _get_lm_head_quant_method(
++        self, vllm_config: VllmConfig, prefix: str
++    ) -> LinearMethodBase | None:
++        """The VLLM_ML5_{MXFP8,FP8}_LM_HEAD method. The quant config applies
++        VLLM_ML5_INT4_LM_HEAD (with VLLM_ML5_ONLINE_INT4) itself."""
++        use_mxfp8 = envs.VLLM_ML5_MXFP8_LM_HEAD
++        use_fp8 = envs.VLLM_ML5_FP8_LM_HEAD
++        use_int4 = envs.VLLM_ML5_ONLINE_INT4 and envs.VLLM_ML5_INT4_LM_HEAD
++        if use_mxfp8 + use_fp8 + use_int4 > 1:
++            raise ValueError(
++                "Set only one of VLLM_ML5_MXFP8_LM_HEAD, VLLM_ML5_FP8_LM_HEAD and "
++                "VLLM_ML5_INT4_LM_HEAD"
++            )
++        if (use_mxfp8 or use_fp8 or use_int4) and getattr(
++            vllm_config.speculative_config, "draft_lm_head_quantization", None
++        ):
++            raise ValueError("ML5 online lm_head quantization uses the shared MTP head")
++        if not (use_mxfp8 or use_fp8):
++            return None
++        if vllm_config.parallel_config.tensor_parallel_size != 1:
++            raise ValueError("ML5 online lm_head quantization requires TP=1")
++        if self.config.tie_word_embeddings:
++            raise ValueError("ML5 online lm_head quantization requires untied weights")
++        if use_fp8:
++            return Fp8PtpcOnlineLinearMethod()
 +        if not isinstance(self.quant_config, ModelOptMxFp8Config) or isinstance(
 +            self.quant_config, MistralBf16Mxfp4Mxfp8RoutedExpertsConfig
 +        ):
-+            logger.warning("Quantized lm_head ignored: no MXFP8 quant config")
-+            return
-+        assert get_tensor_model_parallel_world_size() == 1, (
-+            "Quantized lm_head supports TP=1 only"
-+        )
-+        head_name = (
-+            "logits_int4"
-+            if use_int4
-+            else ("logits_nvfp4" if use_nvfp4 else "logits_mxfp8")
-+        )
-+        head_mod = ReplicatedLinear(
-+            config.hidden_size,
-+            config.vocab_size,
-+            bias=False,
-+            quant_config=self.quant_config,
-+            prefix=maybe_prefix(prefix, head_name),
-+        )
-+        setattr(self, head_name, head_mod)
-+        # Plain tuple attribute, not a registered submodule of lm_head.
-+        self.lm_head._mxfp8_head = (head_mod,)
-+        logger.info(
-+            "lm_head logits via %s GEMM",
-+            "INT4 W4A16" if use_int4 else ("NVFP4 W4A16" if use_nvfp4 else "MXFP8"),
-+        )
++            raise ValueError("VLLM_ML5_MXFP8_LM_HEAD requires an MXFP8 checkpoint")
++        return build_linear_method(self.quant_config, "MXFP8", prefix)
 +
-     def _packed_weights_mapper(self) -> WeightsMapper:
-         stacked: dict[str, tuple[str, int | str]] = {}
-         for idx, spec in enumerate(self.model.layer_specs):
-@@ -1194,19 +1291,61 @@ class MistralLarge5ForCausalLM(
-         self, weights: Iterable[tuple[str, torch.Tensor]]
-     ) -> Iterable[tuple[str, torch.Tensor]]:
-         sublayer_blocks = blocks_of_sublayers(self.config.hybrid_layer_pattern)
-+        head_name = (
-+            "logits_int4"
-+            if getattr(self, "logits_int4", None) is not None
-+            else (
-+                "logits_nvfp4"
-+                if getattr(self, "logits_nvfp4", None) is not None
-+                else ("logits_mxfp8" if getattr(self, "logits_mxfp8", None) is not None else None)
-+            )
-+        )
-+        dup_name = f"__{head_name}__.weight" if head_name is not None else None
-+
-+        def map_name(raw_name: str) -> str | None:
-+            if dup_name is not None and raw_name == dup_name:
-+                return f"{head_name}.weight"
-+            return map_ml5_weight_name(raw_name, sublayer_blocks)
-+
-+        def with_mxfp8_head(
-+            weights: Iterable[tuple[str, torch.Tensor]],
-+        ) -> Iterable[tuple[str, torch.Tensor]]:
-+            for name, tensor in weights:
-+                yield name, tensor
-+                if (
-+                    dup_name is not None
-+                    and map_ml5_weight_name(name, sublayer_blocks) == "lm_head.weight"
-+                ):
-+                    yield dup_name, tensor
-+
-         return prepare_ml5_weights(
-             self,
-             self.packed_modules_mapping,
--            weights,
--            lambda raw_name: map_ml5_weight_name(raw_name, sublayer_blocks),
-+            with_mxfp8_head(weights),
-+            map_name,
-         )
+     def _init_moe_metadata(self) -> None:
+         self.expert_weights = []
+         self.moe_layers = []
+@@ -1252,6 +1338,10 @@ class MistralLarge5ForConditionalGeneration(
+             )
+         self._sync_moe_metadata_from_language_model()
  
-     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
-         loader = AutoWeightsLoader(self)
--        return loader.load_weights(
-+        loaded = loader.load_weights(
-             self._prepare_weights(weights),
-             mapper=self._packed_weights_mapper(),
-         )
-+        if getattr(self.lm_head, "_mxfp8_head", None) is not None and isinstance(
-+            self.lm_head, ParallelLMHead
-+        ):
-+            # Drop redundant 1.61 GiB BF16 lm_head weight once quantized head is active.
-+            self.lm_head.weight = nn.Parameter(
-+                torch.empty(
-+                    0,
-+                    dtype=self.lm_head.weight.dtype,
-+                    device=self.lm_head.weight.device,
-+                ),
-+                requires_grad=False,
-+            )
-+            if torch.cuda.is_available():
-+                torch.cuda.empty_cache()
-+        return loaded
- 
- 
- @MULTIMODAL_REGISTRY.register_processor(
++    @property
++    def prompt_logprobs_chunk_size(self) -> int | None:
++        return self.language_model.prompt_logprobs_chunk_size
++
+     def _sync_moe_metadata_from_language_model(self) -> None:
+         lm = self.language_model
+         self.expert_weights = lm.expert_weights
 diff --git a/vllm/models/mistral/mistral_large5/nvidia/moe.py b/vllm/models/mistral/mistral_large5/nvidia/moe.py
-index 629bfe1..990b0d4 100644
+index 629bfe1..14eda2d 100644
 --- a/vllm/models/mistral/mistral_large5/nvidia/moe.py
 +++ b/vllm/models/mistral/mistral_large5/nvidia/moe.py
-@@ -262,7 +262,11 @@ class ClampedReLU2RoutedExperts(RoutedExperts):
+@@ -262,7 +262,7 @@ class ClampedReLU2RoutedExperts(RoutedExperts):
              quant_config is not None
              and moe_config.moe_backend == "auto"
              and current_platform.is_cuda()
 -            and current_platform.is_device_capability(90)
-+            and (
-+                current_platform.is_device_capability(90)
-+                # GB10 / consumer Blackwell (SM12x): Humming has MXMMA kernels.
-+                or current_platform.is_device_capability_family(120)
-+            )
++            and (current_platform.is_device_capability(90) or current_platform.is_device_capability_family(120))
          ):
              moe_config.moe_backend = "humming"
          if (
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/mtp.py b/vllm/models/mistral/mistral_large5/nvidia/mtp.py
+index 526b95a..54d8dcb 100644
+--- a/vllm/models/mistral/mistral_large5/nvidia/mtp.py
++++ b/vllm/models/mistral/mistral_large5/nvidia/mtp.py
+@@ -3,25 +3,33 @@
+ """vLLM-native sequential MTP drafter (`MistralLarge5MTP`) for Mistral Large 5."""
+ 
+ import copy
++import json
+ from collections.abc import Iterable
+ from typing import ClassVar
+ 
+ import regex as re
+ import torch
++import torch.nn.functional as F
+ from torch import nn
+ from transformers import PreTrainedConfig
+ 
++import vllm.envs as envs
+ from vllm.compilation.decorators import support_torch_compile
+-from vllm.config import VllmConfig
++from vllm.config import CUDAGraphMode, VllmConfig
++from vllm.forward_context import get_forward_context
+ from vllm.model_executor.layers.layernorm import RMSNorm
+ from vllm.model_executor.layers.linear import RowParallelLinear
+ from vllm.model_executor.layers.logits_processor import LogitsProcessor
++from vllm.model_executor.layers.quantization.online.int4 import (
++    Int4PerGroup32AsymLMHeadMethod,
++)
+ from vllm.model_executor.layers.vocab_parallel_embedding import (
+     ParallelLMHead,
+     VocabParallelEmbedding,
+ )
+ from vllm.model_executor.model_loader.utils import configure_quant_config
+ from vllm.model_executor.models.interfaces import (
++    LocalArgmaxMixin,
+     MultiModalEmbeddings,
+     SupportsMultiModalEmbeddings,
+ )
+@@ -43,6 +51,7 @@ from vllm.models.mistral.mistral_large5.nvidia.model import (
+ from vllm.models.mistral.mistral_large5.nvidia.moe import MistralLatentMoE
+ from vllm.models.mistral.mistral_large5.nvidia.sparse_mqa import (
+     MistralSparseMQAAttention,
++    SparseMQAMetadata,
+ )
+ from vllm.platforms import current_platform
+ 
+@@ -117,6 +126,25 @@ class MistralLarge5MTPInputProjection(RowParallelLinear):
+         return out
+ 
+ 
++def _mtp_active_rows(
++    rows: torch.Tensor,
++    metadata: SparseMQAMetadata,
++    num_tokens: int,
++    num_spec_tokens: int,
++    full_graph: bool,
++) -> torch.Tensor | None:
++    num_reqs = metadata.block_table.shape[0]
++    if not 0 < num_reqs < num_tokens:
++        return None
++    if (
++        full_graph
++        and metadata.prefill is None
++        and num_tokens != num_reqs * (1 + num_spec_tokens)
++    ):
++        return None
++    return rows[:num_reqs]
++
++
+ class MistralLarge5MTPDecoderLayer(nn.Module):
+     """Single-residual-stream SparseMQA + MoE/dense decoder block for ML5 MTP."""
+ 
+@@ -168,6 +196,7 @@ class MistralLarge5MTPDecoderLayer(nn.Module):
+         self,
+         hidden_states: torch.Tensor,
+         residual: torch.Tensor | None,
++        active_rows: torch.Tensor | None = None,
+     ) -> tuple[torch.Tensor, torch.Tensor]:
+         if residual is None:
+             residual = hidden_states
+@@ -175,8 +204,11 @@ class MistralLarge5MTPDecoderLayer(nn.Module):
+         else:
+             normed_attn, residual = self.input_layernorm(hidden_states, residual)
+ 
+-        shortcut_in = residual if self.has_shortcut else None
+         attn_out = self.self_attn(normed_attn)
++        if active_rows is not None:
++            attn_out = attn_out[active_rows]
++            residual = residual[active_rows]
++        shortcut_in = residual if self.has_shortcut else None
+         normed_ffn, residual = self.post_attention_layernorm(attn_out, residual)
+ 
+         if isinstance(self.mlp, MistralLatentMoE):
+@@ -214,6 +246,13 @@ class MistralLarge5MTPModel(nn.Module):
+         super().__init__()
+         self.config = config
+         self.layer_offset = layer_offset
++        self.prefill_rows: torch.Tensor | None = None
++        self.num_spec_tokens = vllm_config.num_speculative_tokens
++        self.slice_rows = (
++            envs.VLLM_ML5_MTP_SLICE_ROWS == "1"
++            and config.num_hidden_layers == 1
++            and vllm_config.parallel_config.data_parallel_size == 1
++        )
+         hidden_size = config.hidden_size
+ 
+         # Placeholder replaced by `load_eagle_model` with the target's embeddings.
+@@ -267,6 +306,9 @@ class MistralLarge5MTPModel(nn.Module):
+         )
+         self.norm = RMSNorm(hidden_size, eps=config.rms_norm_eps)
+ 
++    def set_prefill_rows(self, rows: torch.Tensor) -> None:
++        self.prefill_rows = rows
++
+     def embed_input_ids(self, input_ids: torch.Tensor) -> torch.Tensor:
+         return self.embed_tokens(input_ids)
+ 
+@@ -286,18 +328,70 @@ class MistralLarge5MTPModel(nn.Module):
+             hidden_states = self.norm_h(hidden_states)
+ 
+         x = self.eagle_linear(inputs_embeds, hidden_states)
++        active_rows = None
++        if (
++            self.slice_rows
++            and self.prefill_rows is not None
++            and not torch.compiler.is_compiling()
++        ):
++            ctx = get_forward_context()
++            layer_name = self.layers[str(self.layer_offset)].self_attn.attn.layer_name
++            metadata = ctx.attn_metadata
++            md = metadata.get(layer_name) if isinstance(metadata, dict) else None
++            if isinstance(md, SparseMQAMetadata):
++                active_rows = _mtp_active_rows(
++                    self.prefill_rows,
++                    md,
++                    x.shape[0],
++                    self.num_spec_tokens,
++                    ctx.cudagraph_runtime_mode == CUDAGraphMode.FULL,
++                )
+         residual: torch.Tensor | None = None
+         for i in range(self.config.num_hidden_layers):
+             layer = self.layers[str(self.layer_offset + i)]
+-            x, residual = layer(x, residual)
++            x, residual = layer(x, residual, active_rows)
+         if residual is not None:
+             x, _ = self.norm(x, residual)
+         else:
+             x = self.norm(x)
++        if active_rows is not None:
++            out = x.new_empty((hidden_states.shape[0], x.shape[1]))
++            # Padded slots gather the same row zero, so duplicate writes agree.
++            return out.index_copy_(0, active_rows, x)
+         return x
+ 
+ 
+-class MistralLarge5MTP(nn.Module, SupportsMultiModalEmbeddings):
++def _load_shortlist(path: str, vocab_size: int) -> torch.Tensor:
++    if path.endswith(".json"):
++        with open(path) as f:
++            values = json.load(f)
++        if not isinstance(values, list) or not all(
++            type(i) is int and 0 <= i < vocab_size for i in values
++        ):
++            raise ValueError("Expected a list of in-range integer token IDs")
++        ids = torch.tensor(values, dtype=torch.int64, device="cpu")
++    elif path.endswith(".pt"):
++        ids = torch.load(path, map_location="cpu", weights_only=True)
++    else:
++        raise ValueError("ML5 MTP shortlist must be a .json or .pt file")
++    if (
++        not isinstance(ids, torch.Tensor)
++        or ids.dtype != torch.int64
++        or ids.ndim != 1
++        or not ids.numel()
++        or ids.numel() % 256
++        or ids[0] < 0
++        or ids[-1] >= vocab_size
++        or not torch.all(ids[1:] > ids[:-1])
++    ):
++        raise ValueError(
++            "ML5 MTP shortlist requires strictly increasing in-range int64 IDs "
++            "with nonzero length divisible by 256"
++        )
++    return ids
++
++
++class MistralLarge5MTP(LocalArgmaxMixin, nn.Module, SupportsMultiModalEmbeddings):
+     """vLLM-native sequential MTP drafter for ML5 Nano and Flash."""
+ 
+     has_own_embed_tokens = False
+@@ -357,17 +451,61 @@ class MistralLarge5MTP(nn.Module, SupportsMultiModalEmbeddings):
+             vllm_config.model_config = target_model_config
+             vllm_config.quant_config = target_quant_config
+ 
+-        # Unquantized placeholder replaced by `load_eagle_model` with target lm_head.
++        head_method = None
++        vocab_size = draft_hf_config.vocab_size
++        shortlist = envs.VLLM_ML5_MTP_HEAD_SHORTLIST
++        if shortlist or envs.VLLM_ML5_MTP_INT4_HEAD:
++            parallel = vllm_config.parallel_config
++            can_quantize = (
++                parallel.tensor_parallel_size == parallel.pipeline_parallel_size == 1
++                and vllm_config.lora_config is None
++            )
++            target_int4 = envs.VLLM_ML5_ONLINE_INT4 and envs.VLLM_ML5_INT4_LM_HEAD
++            if shortlist:
++                if (
++                    not can_quantize
++                    or speculative_config.draft_sample_method == "probabilistic"
++                ):
++                    raise ValueError(
++                        "ML5 MTP shortlist requires TP=PP=1, no LoRA and greedy drafts"
++                    )
++                ids = _load_shortlist(shortlist, vocab_size)
++                vocab_size = ids.numel()
++                indices = torch.arange(vocab_size, dtype=torch.int64)
++                ids = ids.to(indices.device)
++                self.register_buffer("shortlist_ids", ids, persistent=False)
++                self.draft_id_to_target_id = nn.Parameter(
++                    ids - indices, requires_grad=False
++                )
++                self.has_own_lm_head = True
++            else:
++                self.has_own_lm_head = can_quantize and not target_int4
++            if self.has_own_lm_head:
++                if speculative_config.draft_lm_head_quantization is not None:
++                    raise ValueError(
++                        "ML5 MTP INT4 head cannot be combined with "
++                        "draft_lm_head_quantization"
++                    )
++                head_method = Int4PerGroup32AsymLMHeadMethod(
++                    mse_clip=target_int4 and envs.VLLM_ML5_INT4_MSE_CLIP
++                )
++        # Eagle replaces the placeholder when the drafter shares the head.
+         self.lm_head = ParallelLMHead(
+-            draft_hf_config.vocab_size,
++            vocab_size,
+             draft_hf_config.hidden_size,
+             quant_config=None,
+             prefix=maybe_prefix(prefix, "lm_head"),
++            quant_method=head_method,
+         )
+         self.logits_processor = LogitsProcessor(
+-            draft_hf_config.vocab_size,
++            vocab_size,
+             soft_cap=getattr(draft_hf_config, "softmax_tanh_gating", None),
+         )
++        if shortlist:
++            self.logits_processor.head_dtype = None
++        # Pad smaller batches to this many rows so the lm_head runs as a GEMM, not
++        # a slower 1-row GEMV (e.g. cuBLAS on sm_12x). 0 disables it.
++        self.lm_head_pad_m = envs.VLLM_MTP_LM_HEAD_PAD_M
+ 
+     def embed_input_ids(
+         self,
+@@ -396,11 +534,31 @@ class MistralLarge5MTP(nn.Module, SupportsMultiModalEmbeddings):
+     ) -> torch.Tensor:
+         return self.model(input_ids, positions, hidden_states, inputs_embeds)
+ 
++    def _pad_head_input(self, hidden_states: torch.Tensor) -> torch.Tensor:
++        pad = self.lm_head_pad_m - hidden_states.shape[0]
++        return F.pad(hidden_states, (0, 0, 0, pad)) if pad > 0 else hidden_states
++
++    def get_top_tokens(self, hidden_states: torch.Tensor) -> torch.Tensor:
++        top = super().get_top_tokens(self._pad_head_input(hidden_states))
++        return top[: hidden_states.shape[0]]
++
+     def compute_logits(self, hidden_states: torch.Tensor) -> torch.Tensor | None:
+-        return self.logits_processor(self.lm_head, hidden_states)
++        logits = self.logits_processor(
++            self.lm_head, self._pad_head_input(hidden_states)
++        )
++        if logits is None:
++            return None
++        if hidden_states.shape[0] < self.lm_head_pad_m:
++            logits = logits[: hidden_states.shape[0]]
++        if not hasattr(self, "shortlist_ids"):
++            return logits
++        full = logits.new_full((logits.shape[0], self.config.vocab_size), -torch.inf)
++        return full.index_copy_(1, self.shortlist_ids, logits)
+ 
+     def is_checkpoint_tensor_used(self, name: str) -> bool:
+-        return name.startswith("mtp_")
++        return name.startswith("mtp_") or (
++            self.has_own_lm_head and name == "output.weight"
++        )
+ 
+     def _packed_weights_mapper(self) -> WeightsMapper:
+         stacked: dict[str, tuple[str, int | str]] = {}
+@@ -417,22 +575,53 @@ class MistralLarge5MTP(nn.Module, SupportsMultiModalEmbeddings):
+         return WeightsMapper(orig_to_new_stacked=stacked)
+ 
+     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
+-        if hasattr(weights, "filtered"):
+-            mtp_weights = weights.filtered(self.is_checkpoint_tensor_used)
++        filtered = getattr(weights, "filtered", None)
++        if callable(filtered):
++            mtp_weights = filtered(self.is_checkpoint_tensor_used)
+         else:
+             mtp_weights = (
+                 (name, w) for name, w in weights if self.is_checkpoint_tensor_used(name)
+             )
+         latent_shortcut = bool(getattr(self.config, "latent_moe_shortcut", False))
+-        prepared = prepare_ml5_weights(
+-            self,
+-            self.packed_modules_mapping,
+-            mtp_weights,
+-            lambda raw_name: map_ml5_mtp_weight_name(
++
++        def map_name(raw_name: str) -> str | None:
++            if raw_name == "output.weight":
++                return "lm_head.weight"
++            return map_ml5_mtp_weight_name(
+                 raw_name, self.layer_offset, latent_moe_shortcut=latent_shortcut
+-            ),
++            )
++
++        def validate_head_weight(
++            prepared: Iterable[tuple[str, torch.Tensor]],
++        ) -> Iterable[tuple[str, torch.Tensor]]:
++            for name, tensor in prepared:
++                if name == "lm_head.weight":
++                    if tensor.dtype != torch.bfloat16:
++                        raise ValueError(
++                            "ML5 MTP INT4 head requires BF16 output.weight"
++                        )
++                    if hasattr(self, "shortlist_ids"):
++                        # INT4 zero points pack eight rows per word.
++                        tensor = tensor.index_select(
++                            0, self.shortlist_ids.to(tensor.device)
++                        )
++                yield name, tensor
++
++        prepared = prepare_ml5_weights(
++            self, self.packed_modules_mapping, mtp_weights, map_name
+         )
++        if self.has_own_lm_head:
++            prepared = validate_head_weight(prepared)
+         loader = AutoWeightsLoader(self)
+         loaded = loader.load_weights(prepared, mapper=self._packed_weights_mapper())
+-        # embed_tokens and lm_head are shared from the target by `load_eagle_model`.
+-        return loaded | {"model.embed_tokens.weight", "lm_head.weight"}
++        if not self.has_own_lm_head:
++            loaded.add("lm_head.weight")
++        elif (
++            "lm_head.weight" not in loaded
++            and getattr(self.lm_head.quant_method, "kernel", None) is None
++        ):
++            raise ValueError("ML5 MTP INT4 head requires checkpoint output.weight")
++        if hasattr(self, "shortlist_ids"):
++            loaded.add("draft_id_to_target_id")
++        loaded.add("model.embed_tokens.weight")
++        return loaded
 diff --git a/vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py b/vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py
-index e4a370f..4e36788 100644
+index e4a370f..83c2512 100644
 --- a/vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py
 +++ b/vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py
-@@ -495,11 +495,79 @@ class MistralModelOptMxfp4Mxfp8RoutedExpertsConfig(ModelOptMxFp8Config):
-             return cls.get_name()
-         return None
+@@ -6,6 +6,7 @@ from typing import Any, cast
  
-+    @staticmethod
-+    def _is_nvfp4_trunk_target(prefix: str, layer: torch.nn.Module | None = None) -> bool:
-+        from vllm.models.mistral.mistral_large5.nvidia.fp8_scales import (
-+            int4_lm_head_enabled,
-+            nvfp4_keep_attn,
-+            nvfp4_keep_latent,
-+            nvfp4_lm_head_enabled,
-+        )
-+
-+        if (
-+            "vision" in prefix
-+            or "mm_" in prefix
-+            or "patch_merger" in prefix
-+            or "multi_modal" in prefix
-+            or "projector" in prefix
-+        ):
-+            return False
-+        if prefix.endswith(".gate") or ".mlp.gate" in prefix:
-+            return False
-+        if (
-+            "w_decay_beta" in prefix
-+            or "conv1d" in prefix
-+            or ".indexer." in prefix
-+        ):
-+            return False
-+        if prefix.endswith("lm_head") or "logits_mxfp8" in prefix:
-+            return False
-+        if "logits_nvfp4" in prefix:
-+            return nvfp4_lm_head_enabled()
-+        if "logits_int4" in prefix:
-+            return int4_lm_head_enabled()
-+        if nvfp4_keep_attn() and (".qkv_proj" in prefix or (".o_proj" in prefix and getattr(layer, "input_size", 0) == 4096)):
-+            return False
-+        if nvfp4_keep_latent() and (
-+            "routed_expert_down_proj" in prefix or "routed_expert_up_proj" in prefix
-+        ):
-+            return False
-+        return True
-+
+ import torch
+ 
++import vllm.envs as envs
+ import vllm.model_executor.layers.fused_moe.modular_kernel as mk
+ from vllm.model_executor.layers.fused_moe import RoutedExperts
+ from vllm.model_executor.layers.fused_moe.all2all_utils import (
+@@ -20,8 +21,15 @@ from vllm.model_executor.layers.fused_moe.config import (
+ from vllm.model_executor.layers.fused_moe.oracle.mxfp4 import Mxfp4MoeBackend
+ from vllm.model_executor.layers.linear import LinearBase, UnquantizedLinearMethod
+ from vllm.model_executor.layers.quantization.base_config import QuantizeMethodBase
+-from vllm.model_executor.layers.quantization.modelopt import ModelOptMxFp8Config
++from vllm.model_executor.layers.quantization.modelopt import (
++    ModelOptMxFp8Config,
++    build_linear_method,
++)
+ from vllm.model_executor.layers.quantization.mxfp4 import Mxfp4MoEMethod
++from vllm.model_executor.layers.quantization.online.int4 import (
++    Int4PerGroup16AsymLMHeadMethod,
++    Int4PerGroup32AsymLMHeadMethod,
++)
+ from vllm.model_executor.layers.quantization.online.moe_base import OnlineMoEMethodBase
+ from vllm.model_executor.layers.quantization.online.mxfp4 import (
+     Mxfp4OnlineMoEMethod,
+@@ -54,6 +62,11 @@ ML5_BF16_MXFP4_MXFP8_ROUTED_EXPERTS_QUANTIZATION = (
+     "mistral_bf16_mxfp4_mxfp8_routed_experts"
+ )
+ PACKED_MXFP4_ROUTED_EXPERTS = "packed_mxfp4_routed_experts"
++_INT4_METHODS = {
++    16: Int4PerGroup16AsymLMHeadMethod,
++    32: Int4PerGroup32AsymLMHeadMethod,
++}
++_LATENT_PROJECTIONS = ("routed_expert_down_proj", "routed_expert_up_proj")
+ 
+ 
+ def _empty_mma_scales(scales: torch.Tensor, rows: int, blocks: int) -> torch.Tensor:
+@@ -498,8 +511,10 @@ class MistralModelOptMxfp4Mxfp8RoutedExpertsConfig(ModelOptMxFp8Config):
      def get_quant_method(
          self, layer: torch.nn.Module, prefix: str
      ) -> QuantizeMethodBase | None:
-+        from vllm.models.mistral.mistral_large5.nvidia.fp8_scales import (
-+            int4_group_size,
-+            online_int4_enabled,
-+            online_nvfp4_enabled,
-+        )
-+
-+        if online_int4_enabled() and isinstance(layer, LinearBase):
-+            if self._is_nvfp4_trunk_target(prefix, layer):
-+                from vllm.model_executor.layers.quantization.online.int4 import (
-+                    Int4PerGroup16AsymLMHeadMethod,
-+                    Int4PerGroup32AsymLMHeadMethod,
-+                )
-+
-+                return (
-+                    Int4PerGroup16AsymLMHeadMethod()
-+                    if int4_group_size() == 16
-+                    else Int4PerGroup32AsymLMHeadMethod()
-+                )
-+        if online_nvfp4_enabled() and isinstance(layer, LinearBase):
-+            if self._is_nvfp4_trunk_target(prefix, layer):
-+                from vllm.model_executor.layers.quantization.online.nvfp4 import (
-+                    Nvfp4WeightOnlyOnlineLinearMethod,
-+                )
-+
-+                return Nvfp4WeightOnlyOnlineLinearMethod()
++        if envs.VLLM_ML5_ONLINE_INT4 and isinstance(layer, LinearBase | ParallelLMHead):
++            return self._online_int4_linear_method(layer, prefix)
          if isinstance(layer, RoutedExperts) and not self.is_layer_excluded(prefix):
 -            if current_platform.is_device_capability(90):
-+            if current_platform.is_device_capability(
-+                90
-+            ) or current_platform.is_device_capability_family(120):
-+                # SM12x (GB10): no tcgen05 for the CuTe-DSL W4A8 path; take the
-+                # Hopper route (oracle-selected MXFP4 MoE, Humming by default).
++            if current_platform.is_device_capability(90) or current_platform.is_device_capability_family(120):
                  if self.packed_routed_experts:
                      return Mxfp4MoEMethod(moe=layer.moe_config)
                  return MistralHopperOnlineMxfp4MoEMethod(moe=layer.moe_config)
+@@ -508,6 +523,30 @@ class MistralModelOptMxfp4Mxfp8RoutedExpertsConfig(ModelOptMxFp8Config):
+             )
+         return super().get_quant_method(layer, prefix)
+ 
++    def _online_int4_linear_method(
++        self, layer: torch.nn.Module, prefix: str
++    ) -> QuantizeMethodBase | None:
++        """INT4 (VLLM_ML5_INT4_GROUP_SIZE=32|16, MSE-clipped with
++        VLLM_ML5_INT4_MSE_CLIP=1) for the linears, except that the lm_head is
++        INT4 only with VLLM_ML5_INT4_LM_HEAD=1 and these stay in MXFP8: the
++        indexer, the checkpoint's MXFP8 attention with VLLM_ML5_KEEP_ATTN=1 and
++        the latent projections with VLLM_ML5_KEEP_LATENT=1."""
++        if isinstance(layer, ParallelLMHead):
++            keep = not envs.VLLM_ML5_INT4_LM_HEAD
++        else:
++            keep = ".indexer." in prefix or (
++                envs.VLLM_ML5_KEEP_ATTN
++                and ".self_attn." in prefix
++                and not self.is_layer_excluded(prefix)
++            )
++        if keep:
++            return super().get_quant_method(layer, prefix)
++        if envs.VLLM_ML5_KEEP_LATENT and prefix.endswith(_LATENT_PROJECTIONS):
++            # Also when the checkpoint has no scales for them (excluded).
++            return build_linear_method(self, self.quant_method, prefix)
++        method = _INT4_METHODS[int(envs.VLLM_ML5_INT4_GROUP_SIZE)]
++        return method(mse_clip=envs.VLLM_ML5_INT4_MSE_CLIP)
++
+ 
+ class MistralBf16Mxfp4Mxfp8RoutedExpertsConfig(
+     MistralModelOptMxfp4Mxfp8RoutedExpertsConfig
 diff --git a/vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py b/vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py
-index e545bc6..765e184 100644
+index e545bc6..1c91339 100644
 --- a/vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py
 +++ b/vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py
 @@ -225,7 +225,7 @@ class MistralSparseMQABackend(AttentionBackend):
@@ -659,35 +2847,788 @@ index e545bc6..765e184 100644
  
      @classmethod
      def is_sparse(cls) -> bool:
-@@ -282,6 +282,7 @@ class SparseMQAMetadataBuilder(AttentionMetadataBuilder[SparseMQAMetadata]):
+@@ -282,6 +282,8 @@ class SparseMQAMetadataBuilder(AttentionMetadataBuilder[SparseMQAMetadata]):
      ) -> None:
          super().__init__(kv_cache_spec, layer_names, vllm_config, device)
          self.dcp_size = vllm_config.parallel_config.decode_context_parallel_size
++        # DCP local sequence lengths are not advanced between draft steps.
 +        self.supports_draft_decode_metadata_update = self.dcp_size == 1
          self.token_to_req_buffer = torch.empty(
              vllm_config.scheduler_config.max_num_batched_tokens,
              dtype=torch.int32,
-@@ -423,6 +424,10 @@ class SparseMQAMetadataBuilder(AttentionMetadataBuilder[SparseMQAMetadata]):
+@@ -423,6 +425,11 @@ class SparseMQAMetadataBuilder(AttentionMetadataBuilder[SparseMQAMetadata]):
              metadata, block_table=blk_table, slot_mapping=slot_mapping, prefill=prefill
          )
  
 +    def update_draft_decode_metadata(self, metadata: SparseMQAMetadata) -> None:
-+        """Decode metadata reads GPU tensors updated in place across draft steps."""
-+        return
++        # Decode metadata only views persistent device buffers (block table,
++        # slot mapping, token_to_req) that draft steps update in place.
++        pass
 +
  
  class SparseMQAImpl(AttentionImpl[SparseMQAMetadata]):
      supports_dcp: bool = True
+diff --git a/vllm/models/mistral/mistral_large5/nvidia/sparse_w2_triton.py b/vllm/models/mistral/mistral_large5/nvidia/sparse_w2_triton.py
+new file mode 100644
+index 0000000..af5d2ba
+--- /dev/null
++++ b/vllm/models/mistral/mistral_large5/nvidia/sparse_w2_triton.py
+@@ -0,0 +1,135 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""Activation-sparse indexed MXFP4 down projection for ML5 on GB10."""
++
++import torch
++
++from vllm.triton_utils import tl, triton
++
++
++@triton.jit
++def _unpack(x):
++    halves = tl.inline_asm_elementwise(
++        "{ .reg .b8 b; cvt.u8.u32 b, $1; cvt.rn.f16x2.e2m1x2 $0, b; }",
++        constraints="=r,r",
++        args=[x.to(tl.uint32)],
++        dtype=tl.uint32,
++        is_pure=True,
++        pack=1,
++    )
++    lo = halves.to(tl.uint16).to(tl.float16, bitcast=True)
++    hi = (halves >> 16).to(tl.uint16).to(tl.float16, bitcast=True)
++    return lo.to(tl.float32), hi.to(tl.float32)
++
++
++@triton.jit
++def _scale(e):
++    return tl.exp2(e.to(tl.float32) - 127.0)
++
++
++@triton.jit
++def _transpose_kernel(W, S, Col, Scale):
++    # Requantize a 32x32 tile from K groups to N groups in registers.
++    group = tl.program_id(0)
++    row = group // 128 * 32 + tl.arange(0, 32)
++    k = group % 128
++    x = tl.load(W + row[:, None] * 2048 + k * 16 + tl.arange(0, 16)[None, :])
++    lo, hi = _unpack(x)
++    values = tl.reshape(tl.join(lo, hi), (32, 32))
++    values = tl.trans(values * _scale(tl.load(S + row * 128 + k))[:, None])
++    peak = tl.max(tl.abs(values), 1)
++    exponent = tl.clamp(tl.ceil(tl.log2(peak / 6.0)), -126.0, 127.0)
++    normalized = values / tl.exp2(exponent)[:, None]
++    a, b = tl.split(tl.reshape(normalized, (32, 16, 2)))
++    packed = tl.inline_asm_elementwise(
++        "{ .reg .b8 b; cvt.rn.satfinite.e2m1x2.f32 b, $2, $1; cvt.u32.u8 $0, b; }",
++        constraints="=r,f,f",
++        args=[a, b],
++        dtype=tl.uint32,
++        is_pure=True,
++        pack=1,
++    )
++    col = group // (24 * 128) * 4096 + k * 32 + tl.arange(0, 32)
++    dst = col * 24 + group // 128 % 24
++    tl.store(Scale + dst, exponent + 127.0)
++    tl.store(Col + dst[:, None] * 16 + tl.arange(0, 16)[None, :], packed)
++
++
++@triton.jit
++def _compact_kernel(X, Ids, Vals, Counts):
++    pair = tl.program_id(0)
++    k = tl.arange(0, 4096)
++    x = tl.load(X + pair * 4096 + k)
++    active = x != 0
++    pos = tl.cumsum(active.to(tl.int32), 0) - 1
++    tl.store(Ids + pair * 4096 + pos, k, active)
++    tl.store(Vals + pair * 4096 + pos, x, active)
++    tl.store(Counts + pair, tl.sum(active.to(tl.int32), 0))
++
++
++@triton.jit
++def _sparse_w2_decode_kernel(
++    Experts, Ids, Vals, Counts, Col, Scale, Out, BN: tl.constexpr, BK: tl.constexpr
++):
++    pair = tl.program_id(1)
++    expert = tl.load(Experts + pair).to(tl.int32)
++    n = tl.program_id(0) * (BN // 2) + tl.arange(0, BN // 2)
++    count = tl.where((expert >= 0) & (expert < 512), tl.load(Counts + pair), 0)
++    even = tl.full((BK, BN // 2), 0.0, tl.float32)
++    odd = tl.full((BK, BN // 2), 0.0, tl.float32)
++    for start in range(0, count, BK):
++        i = start + tl.arange(0, BK)
++        offset = pair * 4096 + i
++        k = tl.load(Ids + offset, i < count, 0).to(tl.int32)
++        val = tl.load(Vals + offset, i < count, 0.0).to(tl.float32)
++        col = expert * 4096 + k
++        x = tl.load(Col + col[:, None] * 384 + n[None, :])
++        scale = tl.load(Scale + col[:, None] * 24 + n[None, :] // 16)
++        lo, hi = _unpack(x)
++        factor = val[:, None] * _scale(scale)
++        even += lo * factor
++        odd += hi * factor
++    result = tl.join(tl.sum(even, 0), tl.sum(odd, 0))
++    tl.store(
++        Out + pair * 768 + tl.program_id(0) * BN + tl.arange(0, BN),
++        tl.reshape(result, (BN,)),
++    )
++
++
++class SparseW2:
++    def __init__(self, device: torch.device):
++        self.w2_col = torch.empty((512, 4096, 384), device=device, dtype=torch.uint8)
++        self.w2_col_scale = torch.empty(
++            (512, 4096, 24), device=device, dtype=torch.uint8
++        )
++        self.ids = torch.empty((160, 4096), device=device, dtype=torch.int16)
++        self.vals = torch.empty_like(self.ids, dtype=torch.bfloat16)
++        self.counts = torch.empty(160, device=device, dtype=torch.int32)
++
++    def pack(self, weight: torch.Tensor, scale: torch.Tensor) -> None:
++        assert weight.is_contiguous() and scale.is_contiguous()
++        _transpose_kernel[(512 * 24 * 128,)](
++            weight.view(torch.uint8),
++            scale.view(torch.uint8),
++            self.w2_col,
++            self.w2_col_scale,
++        )
++
++    def __call__(
++        self, x: torch.Tensor, experts: torch.Tensor, out: torch.Tensor
++    ) -> None:
++        pairs = experts.numel()
++        _compact_kernel[(pairs,)](x, self.ids, self.vals, self.counts)
++        bn, bk, warps = 256, 32, 4
++        _sparse_w2_decode_kernel[(768 // bn, pairs)](
++            experts,
++            self.ids,
++            self.vals,
++            self.counts,
++            self.w2_col,
++            self.w2_col_scale,
++            out,
++            bn,
++            bk,
++            num_warps=warps,
++        )
+diff --git a/vllm/parser/engine/streaming_parser_engine.py b/vllm/parser/engine/streaming_parser_engine.py
+index c697028..8f8891c 100644
+--- a/vllm/parser/engine/streaming_parser_engine.py
++++ b/vllm/parser/engine/streaming_parser_engine.py
+@@ -5,9 +5,12 @@ incremental lexing, and state-machine-driven semantic event emission."""
+ 
+ from __future__ import annotations
+ 
++import threading
+ from collections.abc import Sequence
+ from dataclasses import dataclass
++from typing import Any
+ 
++import vllm.envs as envs
+ from vllm.parser.engine.events import EventType, SemanticEvent
+ from vllm.parser.engine.incremental_lexer import (
+     CONTENT_TERMINAL,
+@@ -87,6 +90,25 @@ def _build_drop_info(
+     )
+ 
+ 
++_DROP_INFO_CACHE_SIZE = 64
++# Entries pin (config, tokenizer) so their ids cannot be reused while cached.
++_DROP_INFO_CACHE: dict[tuple[int, int], tuple[ParserEngineConfig, Any, _DropInfo | None]] = {}
++_DROP_INFO_CACHE_LOCK = threading.Lock()
++
++
++def _get_drop_info(config: ParserEngineConfig, tokenizer) -> _DropInfo | None:
++    if not envs.VLLM_PARSER_DROP_INFO_CACHE:
++        return _build_drop_info(config, tokenizer)
++    key = (id(config), id(tokenizer))
++    with _DROP_INFO_CACHE_LOCK:
++        if (entry := _DROP_INFO_CACHE.get(key)) is None:
++            if len(_DROP_INFO_CACHE) >= _DROP_INFO_CACHE_SIZE:
++                del _DROP_INFO_CACHE[next(iter(_DROP_INFO_CACHE))]
++            drop_info = _build_drop_info(config, tokenizer)
++            entry = _DROP_INFO_CACHE[key] = (config, tokenizer, drop_info)
++        return entry[2]
++
++
+ class StreamingParserEngine:
+     """Consumes `(delta_text, delta_token_ids)` pairs and produces a
+     stream of `SemanticEvent` instances.
+@@ -131,7 +153,7 @@ class StreamingParserEngine:
+ 
+         drop_info: _DropInfo | None = None
+         if tokenizer is not None:
+-            drop_info = _build_drop_info(config, tokenizer)
++            drop_info = _get_drop_info(config, tokenizer)
+ 
+         lexer_shape = config.lexer_shape
+         if drop_info is not None:
+diff --git a/vllm/third_party/flash_linear_attention/ops/chunk.py b/vllm/third_party/flash_linear_attention/ops/chunk.py
+index cc7d78e..87ce3cc 100644
+--- a/vllm/third_party/flash_linear_attention/ops/chunk.py
++++ b/vllm/third_party/flash_linear_attention/ops/chunk.py
+@@ -35,6 +35,7 @@ def chunk_gated_delta_rule_fwd(
+     core_attn_out: torch.Tensor | None = None,
+     checkpoint_state: torch.Tensor | None = None,
+     checkpoint_offsets: torch.Tensor | None = None,
++    output_stride: int = 1,
+ ):
+     g = chunk_local_cumsum(
+         g, chunk_size=FLA_CHUNK_SIZE, cu_seqlens=cu_seqlens, chunk_indices=chunk_indices
+@@ -83,6 +84,7 @@ def chunk_gated_delta_rule_fwd(
+         cu_seqlens=cu_seqlens,
+         chunk_indices=chunk_indices,
+         core_attn_out=core_attn_out,
++        output_stride=output_stride,
+     )
+     if SUPPRESS_LEVEL < 3:
+         return g, o, A, final_state, None, None, None
+@@ -111,6 +113,7 @@ class ChunkGatedDeltaRuleFunction(torch.autograd.Function):
+         core_attn_out: torch.Tensor | None = None,
+         checkpoint_state: torch.Tensor | None = None,
+         checkpoint_offsets: torch.Tensor | None = None,
++        output_stride: int = 1,
+     ):
+         if use_qk_l2norm_in_kernel:
+             q = l2norm_fwd(q)
+@@ -131,6 +134,7 @@ class ChunkGatedDeltaRuleFunction(torch.autograd.Function):
+             core_attn_out=core_attn_out,
+             checkpoint_state=checkpoint_state,
+             checkpoint_offsets=checkpoint_offsets,
++            output_stride=output_stride,
+         )
+         ctx.scale = scale
+         ctx.use_qk_l2norm_in_kernel = use_qk_l2norm_in_kernel
+@@ -159,6 +163,7 @@ def chunk_gated_delta_rule(
+     core_attn_out: torch.Tensor | None = None,
+     checkpoint_state: torch.Tensor | None = None,
+     checkpoint_offsets: torch.Tensor | None = None,
++    output_stride: int = 1,
+ ):
+     r"""
+     Args:
+@@ -190,9 +195,14 @@ def chunk_gated_delta_rule(
+         checkpoint_offsets (Optional[torch.Tensor]):
+             Token offsets of shape `[N]`, `0` for none. Only multiples of the 64-token
+             chunk below the sequence length are stored.
++        output_stride (int):
++            Steps per query and output. For strides greater than 1, each sequence
++            length must be a multiple of the stride and q has shape
++            `[B, T // output_stride, H, K]`. Each query reads the state after the
++            last step of its group. Sequence offsets are measured in steps.
+     Returns:
+         o (torch.Tensor):
+-            Outputs of shape `[B, T, H, V]`.
++            Outputs of shape `[B, T // output_stride, H, V]`.
+         final_state (torch.Tensor):
+             Final state of shape `[N, H, V, K]` if `output_final_state=True` else `None`.
+ 
+@@ -277,5 +287,6 @@ def chunk_gated_delta_rule(
+         core_attn_out,
+         checkpoint_state,
+         checkpoint_offsets,
++        output_stride,
+     )
+     return o, final_state
+diff --git a/vllm/third_party/flash_linear_attention/ops/chunk_o.py b/vllm/third_party/flash_linear_attention/ops/chunk_o.py
+index 219c8ed..b0438d5 100644
+--- a/vllm/third_party/flash_linear_attention/ops/chunk_o.py
++++ b/vllm/third_party/flash_linear_attention/ops/chunk_o.py
+@@ -12,6 +12,8 @@
+ 
+ import torch
+ 
++from vllm import envs
++from vllm.platforms import current_platform
+ from vllm.triton_utils import tl, triton
+ 
+ from .index import prepare_chunk_indices
+@@ -22,6 +24,17 @@ BKV_LIST = [64, 128] if check_shared_mem() else [32, 64]
+ NUM_WARPS = [2, 4] if is_nvidia_hopper else [2, 4, 8]
+ 
+ 
++def _prune_configs(configs, named_args, **kwargs):
++    if (
++        envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY
++        and kwargs["OUTPUT_STRIDE"] > 1
++        and kwargs["V"] == 64
++        and current_platform.is_device_capability(121)
++    ):
++        return [c for c in configs if c.kwargs["BV"] == 64 and c.num_warps == 2]
++    return configs
++
++
+ @triton.heuristics(
+     {
+         "USE_G": lambda args: args["g"] is not None,
+@@ -36,7 +49,8 @@ NUM_WARPS = [2, 4] if is_nvidia_hopper else [2, 4, 8]
+         for num_warps in NUM_WARPS
+         for num_stages in [2, 3, 4]
+     ],
+-    key=["H", "K", "V", "BT"],
++    prune_configs_by={"early_config_prune": _prune_configs},
++    key=["H", "K", "V", "BT", "OUTPUT_STRIDE"],
+ )
+ @triton.jit(do_not_specialize=["T"])
+ def chunk_fwd_kernel_o(
+@@ -55,14 +69,16 @@ def chunk_fwd_kernel_o(
+     K: tl.constexpr,
+     V: tl.constexpr,
+     BT: tl.constexpr,
++    BQ: tl.constexpr,
+     BK: tl.constexpr,
+     BV: tl.constexpr,
++    OUTPUT_STRIDE: tl.constexpr,
+     USE_G: tl.constexpr,
+     IS_VARLEN: tl.constexpr,
+ ):
+     i_v, i_t, i_bh = (
+-        tl.program_id(0),
+-        tl.program_id(1).to(tl.int64),
++        tl.program_id(1 if OUTPUT_STRIDE > 1 else 0),
++        tl.program_id(0 if OUTPUT_STRIDE > 1 else 1).to(tl.int64),
+         tl.program_id(2).to(tl.int64),
+     )
+     i_b, i_h = i_bh // H, i_bh % H
+@@ -85,54 +101,65 @@ def chunk_fwd_kernel_o(
+         bos, eos = i_b * T, i_b * T + T
+ 
+     # offset calculation
+-    q += (bos * Hg + i_h // (H // Hg)) * K
++    q += ((bos // OUTPUT_STRIDE) * Hg + i_h // (H // Hg)) * K
+     k += (bos * Hg + i_h // (H // Hg)) * K
+     v += (bos * H + i_h) * V
+-    o += (bos * H + i_h) * V
++    o += ((bos // OUTPUT_STRIDE) * H + i_h) * V
+     h += (i_tg * H + i_h).to(tl.int64) * V * K
+ 
+-    b_o = tl.zeros([BT, BV], dtype=tl.float32)
+-    b_A = tl.zeros([BT, BT], dtype=tl.float32)
++    b_o = tl.zeros([BQ, BV], dtype=tl.float32)
++    b_A = tl.zeros([BQ, BT], dtype=tl.float32)
+ 
+     o_t = i_t * BT + tl.arange(0, BT)
+     m_t = o_t < T
++    if OUTPUT_STRIDE > 1:
++        # A chunk may start midway through the first query's group of steps.
++        o_q = i_t * BT // OUTPUT_STRIDE + tl.arange(0, BQ)
++        o_qt = (o_q + 1) * OUTPUT_STRIDE - 1
++        m_q = o_qt < tl.minimum(T, (i_t + 1) * BT)
++    else:
++        o_q, o_qt, m_q = o_t, o_t, m_t
+     o_v = i_v * BV + tl.arange(0, BV)
+     for i_k in range(tl.cdiv(K, BK)):
+         o_k = i_k * BK + tl.arange(0, BK)
+         m_k = o_k < K
+-        p_q = q + o_t[:, None] * (Hg * K) + o_k[None, :]
++        p_q = q + o_q[:, None] * (Hg * K) + o_k[None, :]
+         p_k = k + o_k[:, None] + o_t[None, :] * (Hg * K)
+         p_h = h + o_v[:, None] * K + o_k[None, :]
+-        # [BT, BK]
+-        b_q = tl.load(p_q, mask=m_t[:, None] & m_k[None, :], other=0.0)
++        # [BQ, BK]
++        b_q = tl.load(p_q, mask=m_q[:, None] & m_k[None, :], other=0.0)
+         # [BK, BT]
+         b_k = tl.load(p_k, mask=m_k[:, None] & m_t[None, :], other=0.0)
+         # [BV, BK]
+         b_h = tl.load(p_h, mask=(o_v[:, None] < V) & m_k[None, :], other=0.0)
+ 
+-        # [BT, BK] @ [BK, BV] -> [BT, BV]
++        # [BQ, BK] @ [BK, BV] -> [BQ, BV]
+         b_o += tl.dot(b_q, tl.trans(b_h))
+-        # [BT, BK] @ [BK, BT] -> [BT, BT]
++        # [BQ, BK] @ [BK, BT] -> [BQ, BT]
+         b_A += tl.dot(b_q, b_k)
+ 
+     if USE_G:
+         g += bos * H + i_h
+         p_g = g + o_t * H
+         b_g = tl.load(p_g, mask=m_t, other=0.0)
+-        b_o = b_o * exp(b_g)[:, None]
+-        b_A = b_A * exp(b_g[:, None] - b_g[None, :])
+-
+-    m_A = (o_t[:, None] >= o_t[None, :]) & (m_t[:, None] & m_t)
++        if OUTPUT_STRIDE > 1:
++            b_gq = tl.load(g + o_qt * H, mask=m_q, other=0.0)
++        else:
++            b_gq = b_g
++        b_o = b_o * exp(b_gq)[:, None]
++        b_A = b_A * exp(b_gq[:, None] - b_g[None, :])
++
++    m_A = (o_qt[:, None] >= o_t[None, :]) & (m_q[:, None] & m_t)
+     b_A = tl.where(m_A, b_A, 0)
+ 
+     p_v = v + o_t[:, None] * (H * V) + o_v[None, :]
+-    p_o = o + o_t[:, None] * (H * V) + o_v[None, :]
++    p_o = o + o_q[:, None] * (H * V) + o_v[None, :]
+     b_v = tl.load(p_v, mask=m_t[:, None] & (o_v < V)[None, :], other=0.0)
+ 
+     # to fix mma -> mma layout conversion
+     # already solved by triton v3.2 or higher
+     b_o = b_o * scale + tl.dot(b_A.to(b_v.dtype), b_v) * scale
+-    tl.store(p_o, b_o.to(p_o.dtype.element_ty), mask=m_t[:, None] & (o_v < V)[None, :])
++    tl.store(p_o, b_o.to(p_o.dtype.element_ty), mask=m_q[:, None] & (o_v < V)[None, :])
+ 
+ 
+ def chunk_fwd_o(
+@@ -146,10 +173,16 @@ def chunk_fwd_o(
+     chunk_indices: torch.Tensor | None = None,
+     chunk_size: int = FLA_CHUNK_SIZE,
+     core_attn_out: torch.Tensor | None = None,
++    output_stride: int = 1,
+ ) -> torch.Tensor:
+-    B, T, Hg, K, V = *q.shape, v.shape[-1]
+-    H = v.shape[-2]
++    B, TQ, Hg, K = q.shape
++    _, T, H, V = v.shape
+     BT = chunk_size
++    BQ = (
++        BT
++        if output_stride == 1
++        else max(16, triton.next_power_of_2(triton.cdiv(BT, output_stride)))
++    )
+     if chunk_indices is None and cu_seqlens is not None:
+         chunk_indices = prepare_chunk_indices(cu_seqlens, BT)
+     NT = triton.cdiv(T, BT) if cu_seqlens is None else len(chunk_indices)
+@@ -157,15 +190,19 @@ def chunk_fwd_o(
+         scale = k.shape[-1] ** -0.5
+ 
+     if core_attn_out is not None:
+-        assert core_attn_out.numel() >= v.numel(), (
+-            f"core_attn_out too small: {core_attn_out.numel()} < {v.numel()}"
++        numel = B * TQ * H * V
++        assert core_attn_out.numel() >= numel, (
++            f"core_attn_out too small: {core_attn_out.numel()} < {numel}"
+         )
+-        o = core_attn_out[: v.numel()].view(*v.shape)
++        o = core_attn_out[:numel].view(B, TQ, H, V)
++    elif output_stride > 1:
++        o = v.new_empty(B, TQ, H, V)
+     else:
+         o = torch.empty_like(v)
+ 
+     def grid(meta):
+-        return (triton.cdiv(V, meta["BV"]), NT, B * H)
++        NV = triton.cdiv(V, meta["BV"])
++        return (NT, NV, B * H) if output_stride > 1 else (NV, NT, B * H)
+ 
+     chunk_fwd_kernel_o[grid](
+         q,
+@@ -183,5 +220,7 @@ def chunk_fwd_o(
+         K=K,
+         V=V,
+         BT=BT,
++        BQ=BQ,
++        OUTPUT_STRIDE=output_stride,
+     )
+     return o
+diff --git a/vllm/third_party/flash_linear_attention/ops/index.py b/vllm/third_party/flash_linear_attention/ops/index.py
+index 880be77..0d884ea 100644
+--- a/vllm/third_party/flash_linear_attention/ops/index.py
++++ b/vllm/third_party/flash_linear_attention/ops/index.py
+@@ -9,9 +9,9 @@
+ # ruff: noqa: E501
+ import torch
+ 
++from vllm.triton_utils import triton
+ from vllm.utils.gpu_sync_debug import gpu_sync_allowed
+ from vllm.utils.torch_utils import async_tensor_h2d
+-from vllm.triton_utils import triton
+ 
+ from .utils import tensor_cache
+ 
+@@ -26,11 +26,18 @@ def prepare_chunk_indices(cu_seqlens: torch.Tensor, chunk_size: int) -> torch.Te
+     # This will be fixed by https://github.com/vllm-project/vllm/pull/51540.
+     with gpu_sync_allowed():
+         chunk_counts = triton.cdiv(prepare_lens(cu_seqlens), chunk_size).tolist()
+-    indices = torch.cat([torch.arange(n) for n in chunk_counts])
+-    chunk_indices = torch.stack([indices.eq(0).cumsum(0) - 1, indices], 1)
+-    return async_tensor_h2d(
+-        chunk_indices, device=cu_seqlens.device, dtype=cu_seqlens.dtype
+-    )
++    chunk_indices = torch.tensor(
++        [
++            (seq, chunk)
++            for seq, count in enumerate(chunk_counts)
++            for chunk in range(count)
++        ],
++        dtype=cu_seqlens.dtype,
++        device="cpu",
++    ).reshape(-1, 2)
++    if cu_seqlens.device.type == "cpu":
++        return chunk_indices
++    return async_tensor_h2d(chunk_indices, device=cu_seqlens.device)
+ 
+ 
+ @tensor_cache
+diff --git a/vllm/third_party/flash_linear_attention/ops/layernorm_guard.py b/vllm/third_party/flash_linear_attention/ops/layernorm_guard.py
+index 253c8a7..2505f23 100644
+--- a/vllm/third_party/flash_linear_attention/ops/layernorm_guard.py
++++ b/vllm/third_party/flash_linear_attention/ops/layernorm_guard.py
+@@ -288,6 +288,7 @@ class LayerNormFwdKernel(VllmJitKernel["LayerNormFwdKernel.CompileKey"]):
+         norm_before_gate: bool,
+         is_rms_norm: bool,
+         activation: str,
++        stride_z_row: int | None = None,
+     ) -> list[CompileKey]:
+         if max_num_tokens < 1 or rows_per_token < 1 or groups_per_row < 1:
+             return []
+@@ -327,7 +328,7 @@ class LayerNormFwdKernel(VllmJitKernel["LayerNormFwdKernel.CompileKey"]):
+                 rstd_aligned=True,
+                 stride_x_row=group_size * groups_per_row,
+                 stride_y_row=group_size * groups_per_row,
+-                stride_z_row=group_size * groups_per_row,
++                stride_z_row=stride_z_row or group_size * groups_per_row,
+                 stride_w_group=0 if groups_per_row > 1 else group_size,
+                 M=M,
+                 N=group_size,
+@@ -574,8 +575,7 @@ def layernorm_fn(
+     )
+ 
+ 
+-@input_guard
+-def rmsnorm_fn(
++def _rmsnorm_fn(
+     x,
+     weight,
+     bias,
+@@ -590,6 +590,9 @@ def rmsnorm_fn(
+     )
+ 
+ 
++rmsnorm_fn = input_guard(_rmsnorm_fn)
++
++
+ class RMSNormGated(nn.Module):
+     def __init__(
+         self,
+@@ -619,7 +622,15 @@ class RMSNormGated(nn.Module):
+ 
+     def forward(self, x, z=None):
+         """If z is not None, we do norm(x) * silu(z) if norm_before_gate, else norm(x * silu(z))"""
+-        return rmsnorm_fn(
++        norm = rmsnorm_fn
++        if (
++            envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY
++            and z is not None
++            and z.ndim == 2
++            and z.stride(-1) == 1
++        ):
++            norm = _rmsnorm_fn
++        return norm(
+             x,
+             self.weight,
+             self.bias,
+diff --git a/vllm/third_party/flash_linear_attention/ops/solve_tril.py b/vllm/third_party/flash_linear_attention/ops/solve_tril.py
+index b0dbaf7..aec0689 100644
+--- a/vllm/third_party/flash_linear_attention/ops/solve_tril.py
++++ b/vllm/third_party/flash_linear_attention/ops/solve_tril.py
+@@ -12,6 +12,7 @@ import os
+ 
+ import torch
+ 
++from vllm import envs
+ from vllm.triton_utils import tl, triton
+ 
+ from .index import prepare_chunk_indices
+@@ -221,7 +222,7 @@ def merge_16x16_to_32x32_inverse_kernel(
+         for num_warps in [2, 4, 8]
+         for num_stages in [2, 3, 4, 5]
+     ],
+-    key=["H", "BT", "IS_VARLEN"],
++    key=["H", "BT", "IS_VARLEN", "ZERO_UPPER"],
+ )
+ @triton.jit(do_not_specialize=["T"])
+ def merge_16x16_to_64x64_inverse_kernel(
+@@ -235,6 +236,7 @@ def merge_16x16_to_64x64_inverse_kernel(
+     USE_TMA: tl.constexpr,
+     IS_VARLEN: tl.constexpr,
+     DOT_PRECISION: tl.constexpr,
++    ZERO_UPPER: tl.constexpr,
+ ):
+     i_t, i_bh = tl.program_id(0), tl.program_id(1)
+     i_b, i_h = i_bh // H, i_bh % H
+@@ -458,6 +460,18 @@ def merge_16x16_to_64x64_inverse_kernel(
+             [i_t * BT + 48, 32], b_Ai_43.to(desc_o.dtype, fp_downcast_rounding="rtne")
+         )
+ 
++    if ZERO_UPPER:
++        zeros = tl.full((16, 16), 0, Ai.dtype.element_ty)
++        for row in tl.static_range(3):
++            for col in tl.static_range(row + 1, 4):
++                if USE_TMA:
++                    desc_o.store([i_t * BT + row * 16, col * 16], zeros)
++                else:
++                    rows = o_t[:, None] + row * 16
++                    tl.store(
++                        Ai + rows * (H * BT) + col * 16 + o_i[None, :], zeros, rows < T
++                    )
++
+ 
+ @input_guard
+ def solve_tril(
+@@ -492,7 +506,9 @@ def solve_tril(
+         chunk_indices = prepare_chunk_indices(cu_seqlens, BT)
+     NT = len(chunk_indices) if cu_seqlens is not None else triton.cdiv(T, BT)
+ 
+-    Ai = torch.zeros_like(A, dtype=output_dtype)
++    zero_upper = BT == 64 and envs.VLLM_ML5_GDP_PREFILL_ZERO_COPY
++    alloc = torch.empty_like if zero_upper else torch.zeros_like
++    Ai = alloc(A, dtype=output_dtype)
+     if BT == 16:
+         merge_fn = solve_tril_16x16_kernel
+     elif BT == 32:
+@@ -510,5 +526,6 @@ def solve_tril(
+         BT=BT,
+         USE_TMA=is_tma_supported,
+         DOT_PRECISION=FLA_TRIL_PRECISION,
++        **({"ZERO_UPPER": zero_upper} if BT == 64 else {}),
+     )
+     return Ai
+diff --git a/vllm/utils/humming.py b/vllm/utils/humming.py
+index 8020de2..2b02238 100644
+--- a/vllm/utils/humming.py
++++ b/vllm/utils/humming.py
+@@ -57,6 +57,7 @@ if TYPE_CHECKING:
+     from humming.transform import (
+         prepare_and_transform_humming_tensors as prepare_and_transform_humming_tensors,
+     )
++    from humming.tune import get_heuristics_class as get_heuristics_class
+     from humming.tune import get_heuristics_config as get_heuristics_config
+     from humming.utils.weight import quantize_weight as quantize_weight
+ 
+@@ -76,6 +77,7 @@ _EXPORTS: dict[str, str] = {
+     "prepare_and_transform_humming_tensors": (
+         "humming.transform:prepare_and_transform_humming_tensors"
+     ),
++    "get_heuristics_class": "humming.tune:get_heuristics_class",
+     "get_heuristics_config": "humming.tune:get_heuristics_config",
+     "BaseInputSchema": "humming.schema:BaseInputSchema",
+     "BaseWeightSchema": "humming.schema:BaseWeightSchema",
+diff --git a/vllm/v1/attention/backends/gdn_attn.py b/vllm/v1/attention/backends/gdn_attn.py
+index 9dc9ea9..9ac688a 100644
+--- a/vllm/v1/attention/backends/gdn_attn.py
++++ b/vllm/v1/attention/backends/gdn_attn.py
+@@ -199,6 +199,7 @@ class GDNAttentionMetadata:
+     chunk_offsets: torch.Tensor | None = None
+     # Chunk-kernel inputs for prefill
+     prefill_query_start_loc: torch.Tensor | None = None
++    prefill_query_start_loc_cpu: torch.Tensor | None = None
+     prefill_state_indices: torch.Tensor | None = None
+     prefill_has_initial_state: torch.Tensor | None = None
+     aiter_prefill_metadata: object | None = None
+@@ -636,6 +637,7 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
+         chunk_indices: torch.Tensor | None = None
+         chunk_offsets: torch.Tensor | None = None
+         prefill_query_start_loc: torch.Tensor | None = None
++        prefill_query_start_loc_cpu: torch.Tensor | None = None
+         prefill_state_indices: torch.Tensor | None = None
+         prefill_has_initial_state: torch.Tensor | None = None
+         aiter_prefill_metadata: object | None = None
+@@ -866,6 +868,7 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
+             chunk_indices=chunk_indices,
+             chunk_offsets=chunk_offsets,
+             prefill_query_start_loc=prefill_query_start_loc,
++            prefill_query_start_loc_cpu=prefill_query_start_loc_cpu,
+             prefill_state_indices=prefill_state_indices,
+             prefill_has_initial_state=prefill_has_initial_state,
+             aiter_prefill_metadata=aiter_prefill_metadata,
 diff --git a/vllm/v1/worker/gpu/sample/prompt_logprob.py b/vllm/v1/worker/gpu/sample/prompt_logprob.py
-index c5d99ac..5da3e60 100644
+index c5d99ac..9949796 100644
 --- a/vllm/v1/worker/gpu/sample/prompt_logprob.py
 +++ b/vllm/v1/worker/gpu/sample/prompt_logprob.py
-@@ -17,7 +17,7 @@ from vllm.v1.worker.gpu.sample.logprob import (
-     compute_topk_scores,
- )
- 
--CHUNK_SIZE = 1024
-+CHUNK_SIZE = 128
- # Cap rows x k per torch.topk call, whose workspace grows with both (~5.5 GiB
- # for 1024 rows at a 152k vocab). Only splits chunks when k is very large.
+@@ -23,6 +23,11 @@ CHUNK_SIZE = 1024
  TOPK_MAX_ELEMENTS = 64 << 20
+ 
+ 
++def _prompt_chunk_size(logits_fn: Callable[[torch.Tensor], torch.Tensor]) -> int:
++    model = getattr(logits_fn, "__self__", None)
++    return getattr(model, "prompt_logprobs_chunk_size", None) or CHUNK_SIZE
++
++
+ @dataclass(slots=True)
+ class _TokenIdScores:
+     token_ids: torch.Tensor  # [num_rows, num_ids], on device
+@@ -79,6 +84,7 @@ class PromptLogprobsWorker:
+         if not self.token_id_scores:
+             return {}
+         logits_mode = self.logprobs_mode in ("raw_logits", "processed_logits")
++        chunk_size = _prompt_chunk_size(logits_fn)
+         out: dict[str, torch.Tensor] = {}
+         for i, req_id in enumerate(input_batch.req_ids):
+             req = self.token_id_scores.get(req_id)
+@@ -106,8 +112,8 @@ class PromptLogprobsWorker:
+             lo = max(start, chunk_start)
+             hi = min(chunk_end, prompt_len - 1)
+             base = int(input_batch.query_start_loc_np[i]) - chunk_start
+-            for a in range(lo, hi, CHUNK_SIZE):
+-                b = min(a + CHUNK_SIZE, hi)
++            for a in range(lo, hi, chunk_size):
++                b = min(a + chunk_size, hi)
+                 logits = logits_fn(hidden_states[base + a : base + b])
+                 ids = req.token_ids[a - start : b - start]
+                 req.scores[a - start : b - start] = (
+@@ -302,8 +308,9 @@ def compute_prompt_logprobs_with_chunking(
+     ranks: torch.Tensor | None = None
+     logits_mode = logprobs_mode in ("raw_logits", "processed_logits")
+     prompt_token_ids = prompt_token_ids.to(torch.int64)
+-    for start_idx in range(0, num_tokens, CHUNK_SIZE):
+-        end_idx = start_idx + CHUNK_SIZE
++    chunk_size = _prompt_chunk_size(logits_fn)
++    for start_idx in range(0, num_tokens, chunk_size):
++        end_idx = start_idx + chunk_size
+         # NOTE(woosuk): logits_fn can be slow because it involves all-gather.
+         prompt_logits = logits_fn(prompt_hidden_states[start_idx:end_idx])
+         vocab_size = prompt_logits.shape[-1]
+diff --git a/vllm/v1/worker/gpu/spec_decode/eagle/config.py b/vllm/v1/worker/gpu/spec_decode/eagle/config.py
+index 03baf80..2910578 100644
+--- a/vllm/v1/worker/gpu/spec_decode/eagle/config.py
++++ b/vllm/v1/worker/gpu/spec_decode/eagle/config.py
+@@ -53,10 +53,6 @@ class EagleSpeculatorConfig(DraftModelSpeculatorConfig):
+         assert cls.base_method is not None
+         wrap_eagle_hf_config(spec, cls.base_method)
+ 
+-    @classmethod
+-    def apply_options(cls, spec: SpeculativeConfig) -> None:
+-        check_draft_lm_head_quantization(spec)
+-
+     @classmethod
+     def supports_draft_eplb(cls, draft_model_config: ModelConfig) -> bool:
+         return draft_model_config.is_moe
+diff --git a/vllm/v1/worker/gpu/spec_decode/eagle/utils.py b/vllm/v1/worker/gpu/spec_decode/eagle/utils.py
+index 229c5e2..6dfe2f4 100644
+--- a/vllm/v1/worker/gpu/spec_decode/eagle/utils.py
++++ b/vllm/v1/worker/gpu/spec_decode/eagle/utils.py
+@@ -7,6 +7,7 @@ import torch.nn as nn
+ 
+ from vllm.config import VllmConfig, replace
+ from vllm.lora.layers.base import BaseLayerWithLoRA
++from vllm.model_executor.layers.logits_processor import LogitsProcessor
+ from vllm.model_executor.layers.quantization.online.lm_head import (
+     quantized_lm_head_copy,
+ )
+@@ -155,6 +156,12 @@ def load_eagle_model(target_model: nn.Module, vllm_config: VllmConfig) -> nn.Mod
+                 if sh is not None and hasattr(sh, "head"):
+                     del sh.head
+                     sh.head = draft_head
++        if speculative_config.draft_lm_head_quantization is not None:
++            # The quantized head runs in the model dtype; the target still
++            # verifies with its own head_dtype.
++            for module in eagle_model.modules():
++                if isinstance(module, LogitsProcessor):
++                    module.head_dtype = None
+ 
+     # MTP shares topk_indices_buffer with the target model. We update
+     # every module in the draft that holds a buffer reference so that
+diff --git a/vllm/v1/worker/gpu/spec_decode/speculator.py b/vllm/v1/worker/gpu/spec_decode/speculator.py
+index 7c2272d..845f88f 100644
+--- a/vllm/v1/worker/gpu/spec_decode/speculator.py
++++ b/vllm/v1/worker/gpu/spec_decode/speculator.py
+@@ -580,6 +580,9 @@ class DraftModelSpeculator(BaseSpeculator):
+ 
+         Speculators that write only a subset of columns each step override this.
+         """
++        # A quantized draft lm_head runs in the model dtype, not head_dtype.
++        if self.speculative_config.draft_lm_head_quantization is not None:
++            return self.dtype, 0.0
+         return vllm_config.model_config.head_dtype, 0.0
+ 
+     def _validate_local_argmax_reduction(self) -> None:
